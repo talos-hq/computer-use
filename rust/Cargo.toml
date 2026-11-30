@@ -68,7 +68,6 @@ hmac = "0.12"
 [profile.release]
 strip = "symbols"
 lto = "fat"
-codegen-units = 1
 
 # Proc-macro dylibs and build scripts run on the build host and never ship.
 # Stripping them is pointless, and on Xcode / Command Line Tools 27 the `strip`

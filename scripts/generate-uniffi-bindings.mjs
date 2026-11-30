@@ -284,7 +284,6 @@ try {
   run("cargo", ["build", "--locked", "--release", "-p", "cua-driver-sdk"], rustRoot, {
     CARGO_PROFILE_RELEASE_STRIP: "none",
     CARGO_PROFILE_RELEASE_LTO: "off",
-    CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16",
   })
   const library = nativeLibraryPath()
   if (!existsSync(library)) throw new Error(`missing built SDK library ${library}`)

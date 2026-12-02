@@ -562,7 +562,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           SOURCE_SHA: ${{ needs.source.outputs.sha }}
           VERSION: ${{ needs.source.outputs.version }}
-          PRERELEASE: ${{ github.event_name == 'push' || inputs.prerelease }}
+          PRERELEASE: ${{ github.event_name != 'push' && inputs.prerelease }}
         run: |
           archives=(computer-use-*.tar.gz computer-use-*.zip)
           [[ ${#archives[@]} == 7 ]]

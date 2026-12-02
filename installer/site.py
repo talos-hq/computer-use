@@ -17,40 +17,49 @@ from installer.catalog import (
 
 CATALOG_HREF = "/computer-use/install/manifest.json"
 REPO_URL = "https://github.com/talos-hq/computer-use"
+CLUD_URL = "https://clud.bot"
 
 STYLE = """
-:root{color-scheme:dark;--bg:#0b0e14;--panel:#121722;--line:#232b3a;--text:#e6edf3;--muted:#9aa7b8;
---accent:#3ddc97;--accent-ink:#04120b;--focus:#7cc4ff;
---mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+:root{color-scheme:dark;--bg:#0b0d10;--panel:#12151c;--line:#c89b6338;--text:#ede6d9;--muted:#b7afa2;
+--bronze:#c89b63;--gold:#e4c89a;--accent-ink:#14100a;--focus:#e4c89a;
+--mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
 *{box-sizing:border-box}
-body{margin:0;background:radial-gradient(60rem 30rem at 50% -10rem,#14301f 0,var(--bg) 70%)
-var(--bg);color:var(--text);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:56rem;margin:0 auto;padding:clamp(1.25rem,4vw,3.5rem) clamp(1rem,4vw,2rem) 3rem}
-a{color:var(--focus)}
-code,.mono{font-family:var(--mono);font-size:.9em;overflow-wrap:anywhere}
-.brand{display:flex;align-items:center;gap:.6rem;font-family:var(--mono);font-weight:700;font-size:1.1rem}
-.brand .prompt{color:var(--accent)}
-.version{margin-left:auto;font-size:.82rem;font-weight:500;color:var(--muted);
+body{margin:0;background:radial-gradient(64rem 34rem at 50% -12rem,#c89b6320 0,var(--bg) 68%)
+var(--bg);color:var(--text);font:16px/1.6 "Space Grotesk",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:58rem;margin:0 auto;padding:clamp(1.25rem,4vw,3.5rem) clamp(1rem,4vw,2rem) 3rem}
+a{color:var(--gold);text-underline-offset:4px}
+code,.mono{font-family:var(--mono);font-size:.89em;overflow-wrap:anywhere}
+.brand{display:flex;align-items:center;gap:.65rem;font-family:var(--mono);font-weight:700;font-size:1.05rem;
+letter-spacing:.04em}
+.brand .prompt{color:var(--bronze)}
+.brand-links{margin-left:auto;display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.version{font-size:.8rem;font-weight:500;color:var(--gold);
 border:1px solid var(--line);border-radius:999px;padding:.15rem .7rem}
-.hero h1{font-size:clamp(2rem,6vw,3.1rem);line-height:1.1;margin:2.2rem 0 .75rem;letter-spacing:-.02em}
-.hero p{color:var(--muted);font-size:1.05rem;max-width:44rem;margin:0}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
-padding:clamp(1.1rem,3vw,1.75rem);margin:1.5rem 0}
-.card h2{font-size:1.05rem;margin:0 0 1rem}
-.chip{display:inline-block;font-size:.9rem;color:var(--muted);background:#0e131c;
-border:1px solid var(--line);border-radius:12px;padding:.35rem .9rem;margin:0 0 1rem}
-.chip::before{content:"";display:inline-block;width:.5rem;height:.5rem;border-radius:50%;
-background:var(--accent);margin-right:.55rem;vertical-align:.1em}
-.button{display:flex;flex-direction:column;gap:.15rem;width:100%;background:var(--accent);
-color:var(--accent-ink);text-decoration:none;padding:1rem 1.25rem;border-radius:10px;
+.eyebrow{font-family:var(--mono);font-size:.76rem;letter-spacing:.16em;text-transform:uppercase;
+color:var(--bronze);margin:2.25rem 0 .5rem}
+.hero h1{font-size:clamp(2.1rem,5.5vw,3.3rem);line-height:1.08;margin:0 0 .85rem;letter-spacing:-.03em}
+.hero h1 em{color:var(--bronze);font-style:normal}
+.hero p{color:var(--muted);font-size:1.06rem;max-width:46rem;margin:0}
+.card{background:linear-gradient(150deg,#151922,#0c0e13);border:1px solid var(--line);border-radius:12px;
+padding:clamp(1.15rem,3vw,1.8rem);margin:1.5rem 0}
+.card h2{font-size:1.08rem;letter-spacing:.03em;color:var(--gold);margin:0 0 1rem}
+.chip{display:inline-block;font-family:var(--mono);font-size:.86rem;color:var(--muted);background:#0c0f15;
+border:1px solid var(--line);border-radius:999px;padding:.35rem .9rem;margin:0 0 1rem}
+.chip::before{content:"";display:inline-block;width:.48rem;height:.48rem;border-radius:50%;
+background:var(--bronze);margin-right:.55rem;vertical-align:.08em}
+.button{display:flex;flex-direction:column;gap:.15rem;width:100%;
+background:linear-gradient(110deg,#b58650,#efd2a2,#b58650);
+color:var(--accent-ink);text-decoration:none;padding:1rem 1.25rem;border-radius:8px;
 font-weight:700;font-size:1.05rem;min-height:48px}
-.button:hover{filter:brightness(1.08)}
+.button:hover{filter:brightness(1.06)}
 .button .mono{font-weight:500;font-size:.85rem;opacity:.85}
 table{width:100%;border-collapse:collapse;font-size:.9rem}
-th,td{text-align:left;padding:.55rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
-th{color:var(--muted);font-weight:600}
-pre{background:#06080c;border:1px solid var(--line);border-radius:10px;padding:.85rem 1rem;overflow-x:auto}
-footer{color:var(--muted);font-size:.85rem;margin-top:2rem}
+th,td{text-align:left;padding:.58rem .6rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--bronze);font-family:var(--mono);font-size:.78rem;text-transform:uppercase;letter-spacing:.08em}
+pre{background:#07090d;border:1px solid var(--line);border-radius:8px;padding:.85rem 1rem;overflow-x:auto}
+footer{color:var(--muted);font-size:.85rem;margin-top:2.25rem;padding-top:1.25rem;border-top:1px solid var(--line);
+display:flex;gap:.75rem;flex-wrap:wrap}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:4px}
 """
 
 DETECT_SCRIPT = """
@@ -152,6 +161,7 @@ def render_page(catalog: dict) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b0d10">
 <title>Talos HQ Computer Use — Releases &amp; manifest.json</title>
 <style>{STYLE}</style>
 </head>
@@ -160,13 +170,17 @@ def render_page(catalog: dict) -> str:
   <div class="brand">
     <span class="prompt">&gt;_</span>
     <span>talos-hq/computer-use</span>
-    <span class="version">v{version}</span>
+    <span class="brand-links">
+      <a href="{CLUD_URL}">clud.bot</a>
+      <span class="version">v{version}</span>
+    </span>
   </div>
   <section class="hero">
-    <h1>Computer Use Releases</h1>
-    <p>Signed, checksum-verified desktop automation archives published with a
-    <a href="{CATALOG_HREF}">manifest.json v1 Catalog</a> for lazy provisioning by
-    <code>clud</code> and <code>uv</code> scripts.</p>
+    <p class="eyebrow">Talos HQ · Desktop Automation MCP Driver</p>
+    <h1>Computer Use <em>Releases</em></h1>
+    <p>Signed, checksum-verified desktop automation archives for macOS, Linux, and Windows,
+    published with a <a href="{CATALOG_HREF}">manifest.json v1 Catalog</a> for lazy on-demand
+    provisioning by <a href="{CLUD_URL}">clud</a> and <code>uv</code> scripts.</p>
   </section>
   <section class="card">
     <h2>Quick Download</h2>
@@ -175,6 +189,14 @@ def render_page(catalog: dict) -> str:
       <span class="label">Download</span>
       <span class="mono"></span>
     </a>
+  </section>
+  <section class="card">
+    <h2>Use Lazily with clud</h2>
+    <p><code>clud</code> downloads and SHA-256-verifies the right archive on first use — nothing is
+    compiled or embedded in the <code>clud</code> binary:</p>
+    <pre><code>clud computer-use status
+clud computer-use install
+clud tool run computer_use/ensure.py -- run -- doctor</code></pre>
   </section>
   <section class="card">
     <h2>All Verified Archives (v{version})</h2>
@@ -189,10 +211,11 @@ def render_page(catalog: dict) -> str:
     <h2>Machine-Readable Catalog</h2>
     <p>Published in <a href="https://github.com/zackees/manifest.json">zackees/manifest.json</a> v1 format:</p>
     <pre><code>{html.escape(ONLINE_URL)}</code></pre>
-    <p>Fallback GitHub release asset:</p>
+    <p>GitHub Release fallback asset:</p>
     <pre><code>{html.escape(INSTALL_CATALOG_URLS[1])}</code></pre>
   </section>
   <footer>
+    <a href="{CLUD_URL}">clud.bot</a> &middot;
     <a href="{REPO_URL}">GitHub Repository</a> &middot;
     <a href="{CATALOG_HREF}">install/manifest.json</a>
   </footer>

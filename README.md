@@ -8,6 +8,18 @@ the upstream updater, and `connect` remain disabled.
 
 ## Build and install
 
+Published signed archives and the machine-readable `zackees/manifest.json` v1
+Catalog are served from GitHub Pages:
+
+- Release page: <https://talos-hq.github.io/computer-use/>
+- Catalog: <https://talos-hq.github.io/computer-use/install/manifest.json>
+- GitHub Release fallback: <https://github.com/talos-hq/computer-use/releases/latest/download/computer-use-manifest.json>
+
+`clud` provisions the verified host archive lazily on first use from that
+catalog (`clud computer-use status`, `clud computer-use install`, or
+`clud tool run computer_use/ensure.py -- status`). The `python/clud-computer-use`
+PyPI wheels remain optional/legacy packaging.
+
 Portable Linux x86_64 and aarch64 releases (glibc 2.17+) include the multicall binary,
 compatibility symlinks and `wayland-helper/`. See [Linux releases and Nix
 installation](docs/release-linux.md) for runtime library discovery, prerequisites

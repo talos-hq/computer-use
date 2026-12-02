@@ -8,7 +8,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from installer.catalog import ONLINE_URL, REQUIRED_HOST_TARGETS
-from installer.site import CATALOG_HREF, REPO_URL, select_downloads
+from installer.site import CATALOG_HREF, CLUD_URL, REPO_URL, select_downloads
 
 
 class DownloadLinks(HTMLParser):
@@ -92,6 +92,7 @@ def verify(site: Path) -> str:
 
     allowed_hrefs = {row["url"] for row in expected_rows} | {
         CATALOG_HREF,
+        CLUD_URL,
         REPO_URL,
         "https://github.com/zackees/manifest.json",
     }

@@ -26,6 +26,10 @@ on:
         description: Publish the wheels for wheel-release to PyPI from main
         type: boolean
         default: false
+      publish-pages:
+        description: Build and deploy the GitHub Pages release site and manifest.json catalog
+        type: boolean
+        default: false
   push:
     tags: ['computer-use-v*']
 
@@ -41,7 +45,7 @@ defaults:
 
 jobs:
   source:
-    if: inputs.wheel-release == ''
+    if: inputs.wheel-release == '' && !inputs.publish-pages
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.source.outputs.sha }}
@@ -624,3 +628,93 @@ jobs:
           name: clud-computer-use-wheels
           path: dist/
       - uses: pypa/gh-action-pypi-publish@ed0c53931b1dc9bd32cbe73a98c7f6766f8a527e # v1.13.0
+
+  build-pages:
+    needs: [source, publish]
+    if: >-
+      !cancelled() &&
+      (needs.publish.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish-pages))
+    runs-on: ubuntu-24.04
+    outputs:
+      public_digest: ${{ steps.digest.outputs.value }}
+      stable_version: ${{ steps.build.outputs.version }}
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Pages and catalog unit tests
+        run: |
+          python3 -m pip install pytest 'git+https://github.com/zackees/manifest.json@main'
+          python3 -m pytest -q tests/test_installer_pages.py
+      - name: Build manifest.json catalog and HTTP release page
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m installer.site site
+          manifest-validate site/install/manifest.json
+          version=$(python3 -m installer.verify_site site)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Upload GitHub Release manifest.json fallback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.build.outputs.version }}
+        run: |
+          cp site/install/manifest.json computer-use-manifest.json
+          gh release upload "computer-use-v$VERSION" computer-use-manifest.json --clobber
+      - name: Record staged Pages digest
+        id: digest
+        run: |
+          echo "value=$(sha256sum site/index.html site/install/index.html site/install/manifest.json site/manifest.json | cut -d ' ' -f 1 | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy-pages:
+    needs: build-pages
+    if: "!cancelled() && needs.build-pages.result == 'success'"
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Smoke public Pages and release fallback without authentication
+        run: |
+          mkdir -p public-site/install
+          expected='${{ needs.build-pages.outputs.public_digest }}'
+          for attempt in $(seq 1 12); do
+            actual=fetch-failed
+            if curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 https://talos-hq.github.io/computer-use/index.html -o public-site/index.html &&
+               curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 https://talos-hq.github.io/computer-use/install/index.html -o public-site/install/index.html &&
+               curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 https://talos-hq.github.io/computer-use/install/manifest.json -o public-site/install/manifest.json &&
+               curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 https://talos-hq.github.io/computer-use/manifest.json -o public-site/manifest.json; then
+              actual=$(sha256sum public-site/index.html public-site/install/index.html public-site/install/manifest.json public-site/manifest.json | cut -d ' ' -f 1 | sha256sum | cut -d ' ' -f 1)
+              if [ "$actual" = "$expected" ]; then
+                python3 -m installer.verify_site public-site
+                curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 https://github.com/talos-hq/computer-use/releases/latest/download/computer-use-manifest.json -o fallback-manifest.json
+                cmp public-site/install/manifest.json fallback-manifest.json
+                exit 0
+              fi
+            fi
+            echo "Waiting for Pages propagation ($attempt/12): $actual"
+            sleep 5
+          done
+          echo '::error::Public computer-use Pages never matched the staged artifact' >&2
+          exit 1

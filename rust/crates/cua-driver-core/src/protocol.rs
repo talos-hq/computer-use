@@ -383,7 +383,7 @@ fn agent_instructions() -> String {
     // exception to "system prompts belong to the user"; the steps and
     // guardrails live in MACOS.md ("Install and approve permissions").
     let permission_line = if cfg!(target_os = "macos") {
-        "\n\nmacOS: if `check_permissions` shows Accessibility or Screen Recording off, ask the user; approve Cua Driver's own prompts only if the owner explicitly authorized it (MACOS.md)."
+        "\n\nmacOS: if `check_permissions` shows a grant off, ask the user; approve Cua Driver's own prompts only if the owner explicitly authorized it (MACOS.md)."
     } else {
         ""
     };
@@ -400,15 +400,15 @@ fn agent_instructions() -> String {
     };
 
     format!(
-        r#"cua-driver: background GUI automation. No shell: for non-GUI outcomes use an app API/SDK, CLI or filesystem and read the result back there.
+        r#"cua-driver: use only when the task must see or interact with GUI content no command or API reaches. Prefer a shell for URLs (`cmd /c start "" URL`, `Start-Process URL`, `open URL`, `open -a "Google Chrome" URL`, `xdg-open URL`), files/folders, launching/killing apps, clipboard (`Set-`/`Get-Clipboard`, `pbcopy`/`pbpaste`, `wl-copy`/`xclip`) and `curl` downloads.
 
-1. `list_windows({{app:"Name"}})` or `launch_app` for `pid` and `window_id`.
+1. `list_windows({{app:"Name"}})` gives `pid`, `window_id`.
 2. Read narrowly: `get_window_state` with `query:"Save"`. Re-read with `since:"latest"`.
-3. Act by `element_token` ({tree_kind}): row `[N]` is `<snapshot_id>:N`. Pixels only for surfaces missing from the tree.
-4. Act through `run_steps({{steps:[{{tool,args}}],observe:{{}}}})`, even for one step, batching actions: stops at the first failure, returns what changed.{script_line}
-5. Verify at checkpoints, not after every action: `verify_state(pid, window_id, expect)`. `unknown` and `effect:"unverifiable"` are not success.
+3. Act by `element_token` ({tree_kind}): row `[N]` is `<snapshot_id>:N`. Pixels only for surfaces the tree lacks.
+4. Act through `run_steps({{steps:[{{tool,args}}],observe:{{}}}})`, even for one step: stops at the first failure, returns what changed.{script_line}
+5. Verify at checkpoints, not after every action: `verify_state`. `unknown` and `effect:"unverifiable"` are not success.
 
-Use the narrowest semantic route first: `set_window_frame` plus `list_windows` for geometry, typed browser tools for pages. Stay in the background; `delivery_mode:"foreground"` only if refused/unverifiable.
+Use the narrowest semantic route first: `set_window_frame` plus `list_windows` for geometry, typed browser tools for pages. `delivery_mode:"foreground"` only if refused/unverifiable.
 
 Chrome/Edge/Brave page: `get_browser_state({{pid, window_id}})`, its `detail.next_call` (`browser_prepare`) if refused, then `browser_click`/`browser_type`/`browser_pointer` (hover, drag); never desktop pointer tools.
 
@@ -507,8 +507,20 @@ mod agent_instruction_tests {
         let instructions = agent_instructions();
         assert!(instructions.contains("verify_state"));
         assert!(instructions.contains("`unknown` and `effect:\"unverifiable\"` are not success"));
-        assert!(instructions.contains("app API/SDK"));
-        assert!(instructions.contains("read the result back there"));
+        // Shell-reachable outcomes must be routed away from GUI automation
+        // up front: the agent usually has a shell even though the driver does not.
+        assert!(instructions.starts_with(
+            "cua-driver: use only when the task must see or interact with GUI content no command or API reaches."
+        ));
+        for cmd in [
+            "`xdg-open URL`",
+            "`open URL`",
+            "`Start-Process URL`",
+            "`pbcopy`",
+            "`curl`",
+        ] {
+            assert!(instructions.contains(cmd), "{cmd}: {instructions}");
+        }
         assert!(instructions.contains("narrowest semantic route first"));
         assert!(instructions.contains("`set_window_frame` plus `list_windows`"));
         assert!(instructions.contains("typed browser tools"));
@@ -517,7 +529,7 @@ mod agent_instruction_tests {
         assert!(
             instructions.contains("`browser_pointer` (hover, drag); never desktop pointer tools")
         );
-        assert!(instructions.contains("No shell"));
+        assert!(!instructions.contains("No shell"));
         // The efficient workflow must be front-loaded: targeted read, act by
         // token, verify at checkpoints.
         assert!(instructions.contains("`query:\"Save\"`"));

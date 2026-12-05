@@ -140,7 +140,7 @@ impl Tool for LaunchAppTool {
             // route through `IApplicationActivationManager` so packaged
             // (Microsoft Store / UWP / MSIX) apps return the real
             // process pid instead of a stub-redirect pid.
-            description: "Launch a Windows app hidden — the driver never brings the target to \
+            description: "For a GUI handle (pid/window). To just open an app, file or URL, a shell is simpler (`open`, `xdg-open`, `start`). Launch a Windows app hidden — the driver never brings the target to \
                 the foreground, the target's window is launched with SW_SHOWNOACTIVATE so it \
                 does not steal focus from whatever is currently frontmost.\n\n\
                 Provide either `bundle_id` / `name` / `aumid` (resolved as below) or `path` \

@@ -38,7 +38,7 @@ From a clean checkout on Linux x86_64:
 ```sh
 ./scripts/release-linux.sh
 COMPUTER_USE_RELEASE_ARCH=aarch64 ./scripts/release-linux.sh
-./scripts/install-local.sh --prefix "$HOME/.local" dist/computer-use-0.57.2-linux-x86_64.tar.gz
+./scripts/install-local.sh --prefix "$HOME/.local" dist/computer-use-0.57.3-linux-x86_64.tar.gz
 ```
 
 The release script requires Nix, soldr, safe-mktemp and safe-rm on PATH. It uses
@@ -78,8 +78,8 @@ The `clud-computer-use` platform wheels carry the unchanged Computer Use release
 archives. Both launcher names use the native executable.
 
 ```sh
-uv tool run --from clud-computer-use==0.57.2 clud-computer-use --version
-uv tool run --from clud-computer-use==0.57.2 computer-use doctor
+uv tool run --from clud-computer-use==0.57.3 clud-computer-use --version
+uv tool run --from clud-computer-use==0.57.3 computer-use doctor
 ```
 
 The release workflow verifies the archived payloads against the published

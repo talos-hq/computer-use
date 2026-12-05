@@ -17,7 +17,7 @@ fn def() -> &'static ToolDef {
     DEF.get_or_init(|| ToolDef {
         name: "launch_app".into(),
         description:
-            "Launch a macOS app in the background — the target does NOT come to the foreground.\n\n\
+            "For a GUI handle (pid/window). To just open an app, file or URL, a shell is simpler (`open`, `xdg-open`, `start`). Launch a macOS app in the background — the target does NOT come to the foreground.\n\n\
              Provide either `bundle_id` (preferred — unambiguous, e.g. `com.apple.calculator`) \
              or `name` (e.g. \"Calculator\", or the absolute `.app` path from `list_apps` \
              `launch_path`). If both are given, bundle_id wins.\n\n\

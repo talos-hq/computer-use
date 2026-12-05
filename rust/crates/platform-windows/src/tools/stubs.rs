@@ -103,12 +103,12 @@ stub_tool!(
     launch_app_m,
     LaunchAppTool,
     "launch_app",
-    "Launch an app in the background. Provide bundle_id (macOS) or name.",
+    "For a GUI handle (pid/window). To just open an app, file or URL, a shell is simpler (`open`, `xdg-open`, `start`). Launch an app in the background. Provide bundle_id (macOS) or name.",
     serde_json::json!({"type":"object","properties":{"bundle_id":{"type":"string"},"name":{"type":"string"},"urls":{"type":"array","items":{"type":"string"}}},"additionalProperties":false})
 );
 
 stub_tool!(kill_app_m, KillAppTool, "kill_app",
-    "Force-terminate a process by pid (taskkill /F equivalent on Windows). Use as escalation when the cooperative close path didn't make the process exit — typical for UWP / WinUI3 apps that route WM_CLOSE into a suspended-but-resident state.",
+    "Shell `kill`/`taskkill` is simpler when no GUI is involved. Force-terminate a process by pid (taskkill /F equivalent on Windows). Use as escalation when the cooperative close path didn't make the process exit — typical for UWP / WinUI3 apps that route WM_CLOSE into a suspended-but-resident state.",
     serde_json::json!({"type":"object","required":["pid"],"properties":{"pid":{"type":"integer","description":"PID of the process to terminate."}},"additionalProperties":false}));
 
 stub_tool!(

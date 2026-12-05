@@ -18,7 +18,7 @@ impl Tool for KillAppTool {
     fn def(&self) -> &ToolDef {
         KILL_DEF.get_or_init(|| ToolDef {
             name: "kill_app".into(),
-            description: "Force-terminate a process by pid (kill -9 equivalent on Linux). \
+            description: "Shell `kill`/`taskkill` is simpler when no GUI is involved. Force-terminate a process by pid (kill -9 equivalent on Linux). \
                 Use as escalation when the cooperative close path failed to make the process \
                 exit. Unsaved state is lost — prefer the cooperative path first."
                 .into(),

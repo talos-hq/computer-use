@@ -260,7 +260,7 @@ impl Tool for LaunchAppTool {
     fn def(&self) -> &ToolDef {
         LAUNCH_DEF.get_or_init(|| ToolDef {
             name: "launch_app".into(),
-            description: "Launch a Linux app in the background. Provide launch_path (preferred — \
+            description: "For a GUI handle (pid/window). To just open an app, file or URL, a shell is simpler (`open`, `xdg-open`, `start`). Launch a Linux app in the background. Provide launch_path (preferred — \
                 round-trip the value from list_apps), name (tried as a direct command, then \
                 matched against installed .desktop applications, then handed to xdg-open if it \
                 is a URL or existing file path), bundle_id (ignored on Linux), or urls (list of \

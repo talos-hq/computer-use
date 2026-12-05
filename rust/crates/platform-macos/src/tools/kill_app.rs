@@ -28,7 +28,7 @@ static DEF: std::sync::OnceLock<ToolDef> = std::sync::OnceLock::new();
 fn def() -> &'static ToolDef {
     DEF.get_or_init(|| ToolDef {
         name: "kill_app".into(),
-        description: "Force-terminate a process by pid (kill -9 equivalent on macOS / Linux; \
+        description: "Shell `kill`/`taskkill` is simpler when no GUI is involved. Force-terminate a process by pid (kill -9 equivalent on macOS / Linux; \
              taskkill /F equivalent on Windows). Use as escalation when the cooperative \
              close path (hotkey cmd+q on macOS, click-the-X on Windows) failed to make \
              the process exit. Unsaved state is lost — prefer the cooperative path first."

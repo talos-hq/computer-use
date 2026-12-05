@@ -32,7 +32,7 @@ impl Tool for KillAppTool {
     fn def(&self) -> &ToolDef {
         KILL_DEF.get_or_init(|| ToolDef {
             name: "kill_app".into(),
-            description: "Force-terminate a process by pid. Use when the standard close path \
+            description: "Shell `kill`/`taskkill` is simpler when no GUI is involved. Force-terminate a process by pid. Use when the standard close path \
                 (Alt+F4 / WM_CLOSE via `click` on the X button) fails to make the process \
                 exit — typical for UWP / WinUI3 apps (Calculator, Photos, modern Notepad) \
                 that route WM_CLOSE into a suspended-but-resident state. Equivalent to \

@@ -775,7 +775,7 @@ impl BrowserPrepareTool {
     pub fn new(engine: Arc<BrowserEngine>) -> Self {
         let def = ToolDef {
             name: "browser_prepare".into(),
-            description: "Attach the browser tools to a browser. For a page in the user's \
+            description: "Attach the browser tools to a browser; only needed to drive page content (to just open a URL, use a shell). For a page in the user's \
                 running Chrome, Edge or Brave, call it once with pid, window_id, session and \
                 strategy {\"kind\":\"existing_profile\"} when get_browser_state refuses with \
                 browser_consent_required or browser_requires_setup; then call \
@@ -1211,7 +1211,7 @@ impl BrowserNavigateTool {
     pub fn new(engine: Arc<BrowserEngine>) -> Self {
         let def = ToolDef {
             name: "browser_navigate".into(),
-            description: "Navigate one tab of an exactly-bound browser target to a \
+            description: "To just open a URL, use a shell (`open`, `xdg-open`, `start`). Navigate one tab of an exactly-bound browser target to a \
                 new URL (http/https/about only). Refused for heuristic bindings. \
                 Navigation invalidates all p<snapshot>:<index> refs for the tab."
                 .into(),

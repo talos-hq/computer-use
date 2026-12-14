@@ -99,7 +99,7 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      - uses: forge-ci/setup-soldr@01e9101565638f03588327a3cb7b6ccecfe5a099
+      - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
           version: "0.9.54"
           toolchain-file: rust/rust-toolchain.toml
@@ -128,7 +128,7 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      - uses: forge-ci/setup-soldr@01e9101565638f03588327a3cb7b6ccecfe5a099
+      - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
           toolchain-file: rust/rust-toolchain.toml
           linker: platform-default
@@ -178,7 +178,7 @@ jobs:
         with:
           ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
-      - uses: forge-ci/setup-soldr@01e9101565638f03588327a3cb7b6ccecfe5a099
+      - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
           toolchain-file: rust/rust-toolchain.toml
           linker: platform-default
@@ -404,7 +404,7 @@ jobs:
               test "$(/payload/cua-driver --version)" = "cua-driver $VERSION"
               /payload/computer-use doctor
             '
-      - uses: forge-ci/setup-soldr@01e9101565638f03588327a3cb7b6ccecfe5a099
+      - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
           toolchain-file: rust/rust-toolchain.toml
           linker: platform-default
@@ -532,7 +532,7 @@ jobs:
               assert probes[label]["message"] in {"permission missing", "permission granted"}
           PYTHON
           done
-      - uses: forge-ci/setup-soldr@01e9101565638f03588327a3cb7b6ccecfe5a099
+      - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
           toolchain-file: rust/rust-toolchain.toml
           linker: platform-default

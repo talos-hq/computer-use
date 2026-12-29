@@ -35,6 +35,11 @@ jobs:
       - name: Lint (soldr lint)
         working-directory: rust
         run: soldr lint --check
+      - name: Python lint & env anti-hazard gates (soldr lint python, ENV-01..06)
+        run: |
+          soldr lint python --check
+          python3 scripts/env_flag_boundary.py
+          python3 scripts/env_access_ratchet.py
       - name: Compile integration test harnesses (no-run)
         working-directory: rust
         run: soldr cargo test --locked --no-run -p cua-driver-core -p platform-linux -p cua-driver -p cua-driver-e2e

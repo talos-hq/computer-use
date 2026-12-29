@@ -21,14 +21,127 @@ pointer to it, and type_text reaches the application, whose own output is again
 the oracle. A failure here fails the build's smoke.
 """
 
+from __future__ import annotations
+
 import argparse
+from dataclasses import dataclass, field
 import json
-import os
-import re
 from pathlib import Path
+import re
 import socket
 import subprocess
+import sys
 import time
+from typing import Any
+
+_SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+import _env
+from _env import EnvKey
+
+
+@dataclass(frozen=True)
+class WindowRef:
+    address: str
+    pid: int
+    window_class: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"address": self.address, "pid": self.pid, "class": self.window_class}
+
+
+@dataclass(frozen=True)
+class TranscriptExchange:
+    request: str
+    reply: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"request": self.request, "reply": self.reply}
+
+
+@dataclass(frozen=True)
+class DriverCallEntry:
+    tool: str
+    exit_code: int
+    stderr: str
+    reply: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tool": self.tool,
+            "exit": self.exit_code,
+            "stderr": self.stderr,
+            "reply": self.reply,
+        }
+
+
+@dataclass
+class DriverSmokeEvidence:
+    window: dict[str, Any] | None = None
+    screenshot_exit: int | None = None
+    screenshot_png: tuple[int, int, int] | None = None
+    typed: str | None = None
+    cursor: dict[str, Any] | None = None
+    error: str | None = None
+    driver_log_tail: list[str] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        if self.window is not None:
+            out["window"] = self.window
+        if self.screenshot_exit is not None:
+            out["screenshot"] = {"exit": self.screenshot_exit, "png": self.screenshot_png}
+        if self.typed is not None or self.window is not None:
+            out["typed"] = self.typed
+        if self.cursor is not None:
+            out["cursor"] = self.cursor
+        if self.error is not None:
+            out["error"] = self.error
+        if self.driver_log_tail is not None:
+            out["driver_log_tail"] = self.driver_log_tail
+        return out
+
+
+@dataclass
+class LoadOutcome:
+    status: str = "fail"
+    instance: dict[str, Any] | None = None
+    checks: dict[str, bool] | None = None
+    cua_status: dict[str, Any] | None = None
+    reason: str | None = None
+    compositor_log_tail: list[str] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"status": self.status}
+        if self.instance is not None:
+            out["instance"] = self.instance
+        if self.checks is not None:
+            out["checks"] = self.checks
+        if self.cua_status is not None:
+            out["cua_status"] = self.cua_status
+        if self.reason is not None:
+            out["reason"] = self.reason
+        if self.compositor_log_tail is not None:
+            out["compositor_log_tail"] = self.compositor_log_tail
+        return out
+
+
+@dataclass
+class SmokeOutcome:
+    status: str = "unavailable"
+    reason: str | None = "plugin did not load"
+    payload: dict[str, Any] = field(default_factory=dict)
+    compositor_log_tail: list[str] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"status": self.status}
+        if self.reason is not None:
+            out["reason"] = self.reason
+        if self.compositor_log_tail is not None:
+            out["compositor_log_tail"] = self.compositor_log_tail
+        out.update(self.payload)
+        return out
 
 TARGET_CLASS = "cua-requalify-target"
 HOLDER_CLASS = "cua-requalify-holder"
@@ -74,27 +187,29 @@ class Session:
         self.log = (out / "compositor.log").open("a")
 
     def ctl(self, *args, timeout=10):
+        assert self.instance is not None
         return subprocess.check_output(["hyprctl", "-i", self.instance, *args], text=True, timeout=timeout).strip()
 
     def json(self, *args):
         return json.loads(self.ctl("-j", *args))
 
     def start(self):
-        env = dict(os.environ)
-        env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
-        env.pop("WAYLAND_DISPLAY", None)
-        self.process = subprocess.Popen([self.binary, "--config", str(self.config)], env=env,
-                                        stdout=self.log, stderr=subprocess.STDOUT)
+        env = _env.child_env(
+            remove=(EnvKey.HYPRLAND_INSTANCE_SIGNATURE, EnvKey.WAYLAND_DISPLAY)
+        )
+        process = subprocess.Popen([self.binary, "--config", str(self.config)], env=env,
+                                   stdout=self.log, stderr=subprocess.STDOUT)
+        self.process = process
 
         def instance():
-            if self.process.poll() is not None:
-                raise RuntimeError(f"Hyprland exited with {self.process.returncode}")
+            if process.poll() is not None:
+                raise RuntimeError(f"Hyprland exited with {process.returncode}")
             listed = json.loads(subprocess.check_output(["hyprctl", "-j", "instances"], text=True, timeout=10))
-            match = [i for i in listed if i["pid"] == self.process.pid]
+            match = [i for i in listed if i["pid"] == process.pid]
             return match[0] if match else None
 
         info = wait_for(instance, 60, "Hyprland did not register an instance")
-        self.instance, self.wayland = info["instance"], info["wl_socket"]
+        self.instance, self.wayland = str(info["instance"]), str(info["wl_socket"])
         wait_for(lambda: self.json("version"), 30, "Hyprland did not answer hyprctl")
         if not wait_for_monitors(self, 10):
             self.ctl("output", "create", "headless", "CUA-REQUALIFY-1")
@@ -102,7 +217,13 @@ class Session:
         return info
 
     def spawn(self, app_id, *command):
-        env = dict(os.environ, WAYLAND_DISPLAY=self.wayland, HYPRLAND_INSTANCE_SIGNATURE=self.instance)
+        assert self.wayland is not None and self.instance is not None
+        env = _env.child_env(
+            values={
+                EnvKey.WAYLAND_DISPLAY: self.wayland,
+                EnvKey.HYPRLAND_INSTANCE_SIGNATURE: self.instance,
+            }
+        )
         process = subprocess.Popen(["foot", f"--app-id={app_id}", "--", *command], env=env,
                                    stdout=self.log, stderr=subprocess.STDOUT)
         self.clients.append(process)
@@ -165,7 +286,7 @@ class InputLane:
     def request(self, packet):
         self.socket.send(packet.encode())
         reply = json.loads(self.socket.recv(4096).decode())
-        self.transcript.append({"request": packet, "reply": reply})
+        self.transcript.append(TranscriptExchange(request=packet, reply=reply).to_dict())
         return reply
 
     def target(self, client, capability=2):
@@ -195,7 +316,7 @@ def smoke(session):
     focused = wait_for(lambda: (lambda a: a if a.get("address") == holder["address"] else None)(session.json("activewindow")),
                        10, "the holder window did not take primary focus")
     time.sleep(1)  # Let the target's shell reach its read.
-    path = Path(os.environ["XDG_RUNTIME_DIR"]) / "hypr" / session.instance / "cua-input-v3.sock"
+    path = Path(_env.require(EnvKey.XDG_RUNTIME_DIR)) / "hypr" / session.instance / "cua-input-v3.sock"
     lane = InputLane(path)
     checks, observations = {}, {}
     try:
@@ -235,8 +356,10 @@ def smoke(session):
     # SGR mouse report for the left button: ESC [ < 0 ; column ; row (then M, consumed as the delimiter).
     checks["application_received_click"] = bool(report and re.fullmatch(r"\x1b\[<0;[0-9]+;[0-9]+", report))
     checks["primary_focus_unchanged"] = session.json("activewindow").get("address") == focused["address"]
-    return {"target": {k: target[k] for k in ("address", "pid", "class")},
-            "holder": {k: holder[k] for k in ("address", "pid", "class")},
+    target_ref = WindowRef(address=target["address"], pid=target["pid"], window_class=target["class"])
+    holder_ref = WindowRef(address=holder["address"], pid=holder["pid"], window_class=holder["class"])
+    return {"target": target_ref.to_dict(),
+            "holder": holder_ref.to_dict(),
             "typed": text, "click_report": report, "checks": checks, "observations": observations, "transcript": lane.transcript}
 
 
@@ -246,12 +369,19 @@ class Driver:
     def __init__(self, binary, session):
         self.binary = str(binary)
         self.session = session
-        self.env = dict(os.environ, WAYLAND_DISPLAY=session.wayland, HYPRLAND_INSTANCE_SIGNATURE=session.instance,
-                        CUA_DRIVER_RS_ENABLE_WAYLAND="1", CUA_TELEMETRY="0", DO_NOT_TRACK="1")
-        self.env.pop("DISPLAY", None)
+        self.env = _env.child_env(
+            values={
+                EnvKey.WAYLAND_DISPLAY: session.wayland,
+                EnvKey.HYPRLAND_INSTANCE_SIGNATURE: session.instance,
+                EnvKey.CUA_DRIVER_RS_ENABLE_WAYLAND: "1",
+                EnvKey.CUA_TELEMETRY: "0",
+                EnvKey.DO_NOT_TRACK: "1",
+            },
+            remove=(EnvKey.DISPLAY,),
+        )
         self.log = (session.out / "driver.log").open("a")
         self.process = None
-        self.calls = []
+        self.calls: list[DriverCallEntry] = []
 
     def start(self):
         self.process = subprocess.Popen([self.binary, "serve"], env=self.env, stdout=self.log,
@@ -264,8 +394,13 @@ class Driver:
             payload = json.loads(done.stdout)
         except json.JSONDecodeError:
             payload = {"raw": done.stdout[-2000:]}
-        entry = {"tool": tool, "exit": done.returncode, "stderr": done.stderr[-500:], "reply": json.dumps(payload)[:1500]}
-        if not self.calls or {k: self.calls[-1][k] for k in entry} != entry:  # A polling loop logs one answer.
+        entry = DriverCallEntry(
+            tool=tool,
+            exit_code=done.returncode,
+            stderr=done.stderr[-500:],
+            reply=json.dumps(payload)[:1500],
+        )
+        if not self.calls or self.calls[-1] != entry:  # A polling loop logs one answer.
             self.calls.append(entry)
         return done.returncode, payload
 
@@ -309,7 +444,8 @@ def driver_smoke(session, binary):
              "the driver smoke's holder window did not take primary focus")
     time.sleep(1)  # Let the shell reach its read.
     driver = Driver(binary, session)
-    checks, evidence = {}, {}
+    checks: dict[str, bool] = {}
+    evidence = DriverSmokeEvidence()
     try:
         driver.start()
 
@@ -319,13 +455,14 @@ def driver_smoke(session, binary):
 
         entry = wait_for(listed, 60, "list_windows never showed the new window")
         checks["driver_list_windows"] = True
-        evidence["window"] = entry
+        evidence.window = entry
         args = {key: entry[key] for key in ("pid", "window_id") if entry.get(key) is not None}
 
         shot = session.out / "driver-window.png"
         code, state = driver.call("get_window_state", args, "--screenshot-out-file", str(shot), timeout=120)
         size = png_size(shot) if shot.is_file() else None
-        evidence["screenshot"] = {"exit": code, "png": size}
+        evidence.screenshot_exit = code
+        evidence.screenshot_png = size
         checks["driver_screenshot"] = code == 0 and size is not None and size[0] > 0 and size[1] > 0 and size[2] > 1000
 
         code, _ = driver.call("type_text", {**args, "text": DRIVER_TEXT + "\n"})
@@ -333,28 +470,28 @@ def driver_smoke(session, binary):
             text = wait_for(lambda: typed.read_text() if typed.exists() else None, 10, "target wrote nothing")
         except TimeoutError:
             text = None
-        evidence["typed"] = text
+        evidence.typed = text
         checks["driver_type_text"] = code == 0 and text == DRIVER_TEXT
 
         x = round(window["at"][0] + window["size"][0] / 2)
         y = round(window["at"][1] + window["size"][1] / 2)
         code, clicked = driver.call("click", {"x": x, "y": y, "scope": "desktop"})
         try:
-            evidence["cursor"] = wait_for(lambda: (lambda c: c if abs(c["x"] - x) <= 2 and abs(c["y"] - y) <= 2 else None)(
+            evidence.cursor = wait_for(lambda: (lambda c: c if abs(c["x"] - x) <= 2 and abs(c["y"] - y) <= 2 else None)(
                 session.json("cursorpos")), 10, "pointer did not reach the click point")
             checks["driver_click"] = code == 0 and "code" not in clicked
         except TimeoutError:
-            evidence["cursor"] = {"wanted": [x, y], "actual": session.json("cursorpos")}
+            evidence.cursor = {"wanted": [x, y], "actual": session.json("cursorpos")}
             checks["driver_click"] = False
     except Exception as error:
         # Keep every call the driver answered: they are the diagnosis.
         checks.setdefault("driver_list_windows", False)
         checks["driver_smoke"] = False
-        evidence["error"] = f"{type(error).__name__}: {error}"
-        evidence["driver_log_tail"] = tail(session.out / "driver.log")
+        evidence.error = f"{type(error).__name__}: {error}"
+        evidence.driver_log_tail = tail(session.out / "driver.log")
     finally:
         driver.stop()
-    return {"checks": checks, "evidence": evidence, "calls": driver.calls}
+    return {"checks": checks, "evidence": evidence.to_dict(), "calls": [c.to_dict() for c in driver.calls]}
 
 
 def tail(path, lines=60):
@@ -370,26 +507,36 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--driver", type=Path, help="a released cua-driver binary to smoke-test in the session")
     args = parser.parse_args()
-    result = {"load": {"status": "fail"}, "smoke": {"status": "unavailable", "reason": "plugin did not load"}}
+    load_outcome = LoadOutcome(status="fail")
+    smoke_outcome = SmokeOutcome(status="unavailable", reason="plugin did not load")
     session = Session(args.out)
     try:
         try:
-            result["load"]["instance"] = session.start()
+            load_outcome.instance = session.start()
         except Exception as error:
             # No compositor on this runner's device is an environment limit, not a plugin failure.
-            result["load"] = {"status": "unavailable", "reason": f"headless Hyprland did not start: {error}",
-                              "compositor_log_tail": tail(args.out / "compositor.log")}
-            result["smoke"]["reason"] = "no compositor"
+            load_outcome = LoadOutcome(
+                status="unavailable",
+                reason=f"headless Hyprland did not start: {error}",
+                compositor_log_tail=tail(args.out / "compositor.log"),
+            )
+            smoke_outcome.reason = "no compositor"
             return
         try:
             status, checks = load(session, args.module)
-            result["load"] = {"status": "pass" if all(checks.values()) else "fail",
-                              "checks": checks, "cua_status": status}
+            load_outcome = LoadOutcome(
+                status="pass" if all(checks.values()) else "fail",
+                checks=checks,
+                cua_status=status,
+            )
         except Exception as error:
-            result["load"] = {"status": "fail", "reason": str(error),
-                              "compositor_log_tail": tail(args.out / "compositor.log")}
+            load_outcome = LoadOutcome(
+                status="fail",
+                reason=str(error),
+                compositor_log_tail=tail(args.out / "compositor.log"),
+            )
             return
-        if result["load"]["status"] != "pass":
+        if load_outcome.status != "pass":
             return
         try:
             evidence = smoke(session)
@@ -401,12 +548,20 @@ def main():
                 except Exception as error:
                     evidence["checks"]["driver_smoke"] = False
                     evidence["driver"] = {"error": f"{type(error).__name__}: {error}"}
-            result["smoke"] = {"status": "pass" if all(evidence["checks"].values()) else "fail", **evidence}
+            smoke_outcome = SmokeOutcome(
+                status="pass" if all(evidence["checks"].values()) else "fail",
+                reason=None,
+                payload=evidence,
+            )
         except Exception as error:
-            result["smoke"] = {"status": "fail", "reason": f"{type(error).__name__}: {error}",
-                               "compositor_log_tail": tail(args.out / "compositor.log")}
+            smoke_outcome = SmokeOutcome(
+                status="fail",
+                reason=f"{type(error).__name__}: {error}",
+                compositor_log_tail=tail(args.out / "compositor.log"),
+            )
     finally:
         session.stop()
+        result = {"load": load_outcome.to_dict(), "smoke": smoke_outcome.to_dict()}
         (args.out / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 
 

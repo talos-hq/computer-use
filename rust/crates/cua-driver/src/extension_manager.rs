@@ -5108,30 +5108,26 @@ fn unique_name(id: &str) -> String {
 }
 
 fn current_target() -> Result<String> {
-    target_triple(
-        std::env::consts::OS,
-        std::env::consts::ARCH,
-        option_env!("CARGO_CFG_TARGET_ENV").unwrap_or(if cfg!(target_env = "musl") {
-            "musl"
-        } else if cfg!(target_env = "msvc") {
-            "msvc"
-        } else if cfg!(target_env = "gnu") {
-            "gnu"
-        } else {
-            ""
-        }),
-    )
+    if let Some(abi) = option_env!("CARGO_CFG_TARGET_ENV") {
+        return target_triple(std::env::consts::OS, std::env::consts::ARCH, abi);
+    }
+    cua_driver_core::target_triple::TargetTriple::current()
+        .map(|triple| triple.as_str().to_owned())
+        .ok_or_else(|| {
+            anyhow!(
+                "extension archives are unsupported on target OS={} arch={}",
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            )
+        })
 }
 
 fn target_triple(os: &str, arch: &str, abi: &str) -> Result<String> {
-    let triple = match (os, arch, abi) {
-        ("macos", "x86_64" | "aarch64", "") => format!("{arch}-apple-darwin"),
-        ("windows", "x86_64" | "aarch64", "msvc") => format!("{arch}-pc-windows-msvc"),
-        ("linux", "x86_64" | "aarch64", "gnu") => format!("{arch}-unknown-linux-gnu"),
-        ("linux", "x86_64" | "aarch64", "musl") => format!("{arch}-unknown-linux-musl"),
-        _ => bail!("extension archives are unsupported on target OS={os} arch={arch} ABI={abi}"),
-    };
-    Ok(triple)
+    cua_driver_core::target_triple::TargetTriple::from_parts(os, arch, abi)
+        .map(|triple| triple.as_str().to_owned())
+        .ok_or_else(|| {
+            anyhow!("extension archives are unsupported on target OS={os} arch={arch} ABI={abi}")
+        })
 }
 
 #[cfg(test)]

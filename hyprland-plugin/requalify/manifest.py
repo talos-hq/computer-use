@@ -14,11 +14,122 @@ versions and package hashes) and plugin source tree to a status:
 Statuses are CI requalification, not native certification or a kit.
 """
 
+from __future__ import annotations
+
 import argparse
+from dataclasses import dataclass
 import json
-import os
 from pathlib import Path
+import sys
 import time
+from typing import Any
+
+_SCRIPTS_DIR = Path(__file__).resolve().parents[2] / "scripts"
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+import _env
+from _env import EnvKey
+
+
+@dataclass(frozen=True)
+class PluginMeta:
+    tree: str
+    refs: list[str]
+    driver_version: str
+    module_sha256: str | None
+    options: Any
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tree": self.tree,
+            "refs": self.refs,
+            "driver_version": self.driver_version,
+            "module_sha256": self.module_sha256,
+            "options": self.options,
+        }
+
+
+@dataclass(frozen=True)
+class CheckSuite:
+    build: dict[str, Any]
+    ctest: dict[str, Any]
+    load: dict[str, Any]
+    smoke: dict[str, Any]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "build": self.build,
+            "ctest": self.ctest,
+            "load": self.load,
+            "smoke": self.smoke,
+        }
+
+
+@dataclass(frozen=True)
+class CurrentRefEntry:
+    status: str
+    tree: str
+    checked_at: str | None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"status": self.status, "tree": self.tree, "checked_at": self.checked_at}
+
+
+@dataclass(frozen=True)
+class ChannelEntry:
+    abi_key: str
+    hyprland: str
+    packages: dict[str, str]
+    omarchy_plugin: dict[str, Any] | None = None
+    omarchy_driver: dict[str, Any] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "abi_key": self.abi_key,
+            "hyprland": self.hyprland,
+            "packages": self.packages,
+        }
+        if self.omarchy_plugin is not None:
+            out["omarchy_plugin"] = self.omarchy_plugin
+        if self.omarchy_driver is not None:
+            out["omarchy_driver"] = self.omarchy_driver
+        return out
+
+
+@dataclass(frozen=True)
+class ManifestEntry:
+    abi_key: str
+    channels: list[str]
+    built_from_channel: str
+    hyprland: dict[str, Any]
+    compiler: dict[str, Any] | None
+    tracked_packages: Any
+    runtime: Any
+    detection_drift: dict[str, Any]
+    plugin: PluginMeta
+    checks: CheckSuite
+    error: str | None
+    status: str
+    checked_at: str | None
+    run_url: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "abi_key": self.abi_key,
+            "channels": self.channels,
+            "built_from_channel": self.built_from_channel,
+            "hyprland": self.hyprland,
+            "compiler": self.compiler,
+            "tracked_packages": self.tracked_packages,
+            "runtime": self.runtime,
+            "detection_drift": self.detection_drift,
+            "plugin": self.plugin.to_dict(),
+            "checks": self.checks.to_dict(),
+            "error": self.error,
+            "status": self.status,
+            "checked_at": self.checked_at,
+            "run_url": self.run_url,
+        }
 
 SCHEMA = 1
 HISTORY_LIMIT = 200
@@ -28,28 +139,35 @@ NOTE = ("CI requalification of the Cua Hyprland plugin per Hyprland build. Not n
 
 def entry_from(record, run_url):
     job, measured = record["job"], record.get("measured", {})
-    return {
-        "abi_key": job["abi_key"],
-        "channels": job["channels"],
-        "built_from_channel": job["channel"],
-        "hyprland": measured.get("hyprland", {"package_version": job["hyprland"]}),
-        "compiler": measured.get("compiler"),
-        "tracked_packages": measured.get("tracked_packages", job.get("expected_packages")),
-        "runtime": measured.get("runtime"),
-        "detection_drift": measured.get("detection_drift", {}),
-        "plugin": {"tree": job["tree"], "refs": job["refs"], "driver_version": job.get("driver_version", ""),
-                   "module_sha256": record["build"].get("module_sha256"), "options": record["build"].get("options")},
-        "checks": {
-            "build": summary(record["build"]),
-            "ctest": summary(record.get("ctest", {"status": "unavailable", "reason": "not built"})),
-            "load": summary(record["load"]),
-            "smoke": summary(record["smoke"]),
-        },
-        "error": record.get("error"),
-        "status": record["status"],
-        "checked_at": record.get("finished_at"),
-        "run_url": run_url,
-    }
+    plugin = PluginMeta(
+        tree=job["tree"],
+        refs=job["refs"],
+        driver_version=job.get("driver_version", ""),
+        module_sha256=record["build"].get("module_sha256"),
+        options=record["build"].get("options"),
+    )
+    checks = CheckSuite(
+        build=summary(record["build"]),
+        ctest=summary(record.get("ctest", {"status": "unavailable", "reason": "not built"})),
+        load=summary(record["load"]),
+        smoke=summary(record["smoke"]),
+    )
+    return ManifestEntry(
+        abi_key=job["abi_key"],
+        channels=job["channels"],
+        built_from_channel=job["channel"],
+        hyprland=measured.get("hyprland", {"package_version": job["hyprland"]}),
+        compiler=measured.get("compiler"),
+        tracked_packages=measured.get("tracked_packages", job.get("expected_packages")),
+        runtime=measured.get("runtime"),
+        detection_drift=measured.get("detection_drift", {}),
+        plugin=plugin,
+        checks=checks,
+        error=record.get("error"),
+        status=record["status"],
+        checked_at=record.get("finished_at"),
+        run_url=run_url,
+    ).to_dict()
 
 
 def summary(check):
@@ -63,19 +181,30 @@ def merge(previous, snapshot, records, run_url, now=None):
     for entry in fresh:
         entries[(entry["abi_key"], entry["plugin"]["tree"])] = entry
     ordered = sorted(entries.values(), key=lambda e: e.get("checked_at") or "", reverse=True)[:HISTORY_LIMIT]
-    channels = {name: {"abi_key": info["abi_key"],
-                       "hyprland": info["packages"]["hyprland"]["version"],
-                       "packages": {k: v["version"] for k, v in info["packages"].items()},
-                       **{k: info[k] for k in ("omarchy_plugin", "omarchy_driver") if k in info}}
-                for name, info in snapshot["channels"].items()}
-    current = {}
+    channels = {
+        name: ChannelEntry(
+            abi_key=info["abi_key"],
+            hyprland=info["packages"]["hyprland"]["version"],
+            packages={k: v["version"] for k, v in info["packages"].items()},
+            omarchy_plugin=info.get("omarchy_plugin"),
+            omarchy_driver=info.get("omarchy_driver"),
+        ).to_dict()
+        for name, info in snapshot["channels"].items()
+    }
+    current: dict[str, dict[str, dict[str, Any]]] = {}
     for name, info in channels.items():
         current[name] = {}
         for entry in ordered:
             if entry["abi_key"] == info["abi_key"]:
                 for ref in entry["plugin"]["refs"]:
-                    current[name].setdefault(ref, {"status": entry["status"], "tree": entry["plugin"]["tree"],
-                                                   "checked_at": entry["checked_at"]})
+                    current[name].setdefault(
+                        ref,
+                        CurrentRefEntry(
+                            status=entry["status"],
+                            tree=entry["plugin"]["tree"],
+                            checked_at=entry["checked_at"],
+                        ).to_dict(),
+                    )
     return {
         "schema": SCHEMA,
         "note": NOTE,
@@ -128,15 +257,15 @@ def matrix(manifest, fresh):
                 continue
             checks = entry["checks"]
             ctest = checks["ctest"]
-            ctest_cell = ICONS.get(ctest.get("status"), ctest.get("status"))
+            ctest_cell = str(ICONS.get(ctest.get("status"), ctest.get("status") or "?"))
             if ctest.get("total"):
                 ctest_cell += f" ({ctest['total'] - (ctest.get('failed') or 0)}/{ctest['total']})"
             lines.append("| " + " | ".join([
                 name, channel["hyprland"], f"`{channel['abi_key']}`",
                 f"{', '.join(entry['plugin']['refs'])} (`{entry['plugin']['tree'][:12]}`)",
-                ICONS.get(checks["build"].get("status"), "?"), ctest_cell,
-                ICONS.get(checks["load"].get("status"), "?"), ICONS.get(checks["smoke"].get("status"), "?"),
-                ICONS.get(entry["status"], entry["status"])]) + " |")
+                str(ICONS.get(checks["build"].get("status"), "?")), ctest_cell,
+                str(ICONS.get(checks["load"].get("status"), "?")), str(ICONS.get(checks["smoke"].get("status"), "?")),
+                str(ICONS.get(entry["status"], entry["status"]))]) + " |")
     lines += ["", "## Header and module hashes", "",
               "| Hyprland | Binary SHA-256 | Header inventory SHA-256 | GCC | Module SHA-256 | Plugin tree |",
               "| --- | --- | --- | --- | --- | --- |"]
@@ -182,8 +311,9 @@ def main():
     problems = failures(manifest, fresh)
     if problems:
         (args.out / "failures.md").write_text("\n".join(problems) + "\n")
-    if os.environ.get("GITHUB_OUTPUT"):
-        with open(os.environ["GITHUB_OUTPUT"], "a") as handle:
+    github_output = _env.get(EnvKey.GITHUB_OUTPUT)
+    if github_output:
+        with open(github_output, "a") as handle:
             handle.write(f"failed={'true' if problems else 'false'}\nbuilt={len(fresh)}\n")
     print(f"{len(fresh)} new result(s), {len(problems)} problem(s)")
 

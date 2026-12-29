@@ -68,12 +68,7 @@ pub const REQUIRE_DRIVER_BIN_ENV: &str = "CUA_TEST_REQUIRE_DRIVER_BIN";
 
 /// Whether `CUA_TEST_REQUIRE_DRIVER_BIN` requests strict binary resolution.
 pub fn driver_binary_required() -> bool {
-    std::env::var(REQUIRE_DRIVER_BIN_ENV).is_ok_and(|value| {
-        matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes"
-        )
-    })
+    cua_driver_core::env_key::EnvKey::CuaTestRequireDriverBin.flag()
 }
 
 /// Returns whether `bin` exists. A missing binary panics when

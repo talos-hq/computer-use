@@ -3109,13 +3109,21 @@ pub fn run_history_cmd(
         process::exit(1);
     }
 
-    let mut request_args = serde_json::json!({"operation": subcommand});
-    if subcommand == "list" {
-        if let Some(limit) = args.first().and_then(|value| value.parse::<u64>().ok()) {
-            request_args["limit"] = serde_json::json!(limit);
-        }
+    #[derive(serde::Serialize)]
+    struct HistoryControlArgs<'a> {
+        operation: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        limit: Option<u64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sequence: Option<u64>,
     }
-    if subcommand == "show" {
+
+    let limit = if subcommand == "list" {
+        args.first().and_then(|value| value.parse::<u64>().ok())
+    } else {
+        None
+    };
+    let sequence = if subcommand == "show" {
         let Some(sequence) = args.first().and_then(|value| value.parse::<u64>().ok()) else {
             eprintln!(
                 "Usage: {} history show <sequence>",
@@ -3123,8 +3131,16 @@ pub fn run_history_cmd(
             );
             process::exit(64);
         };
-        request_args["sequence"] = serde_json::json!(sequence);
-    }
+        Some(sequence)
+    } else {
+        None
+    };
+    let request_args = serde_json::to_value(HistoryControlArgs {
+        operation: subcommand,
+        limit,
+        sequence,
+    })
+    .expect("HistoryControlArgs serializes");
     let request = crate::serve::DaemonRequest {
         method: "history_control".to_owned(),
         name: None,
@@ -3817,15 +3833,22 @@ fn run_permissions_status(json: bool) {
         // nothing downstream can misread a false "on".
         let (reason, next_step) = permission_status_unavailable(cli_name);
         if json {
-            let payload = serde_json::json!({
-                "daemon_running": is_listening,
-                "status": "unknown",
-                "reason": reason,
-                "next_step": next_step,
-            });
+            #[derive(serde::Serialize)]
+            struct PermissionStatusUnavailable<'a> {
+                daemon_running: bool,
+                status: &'static str,
+                reason: &'a str,
+                next_step: &'a str,
+            }
+            let payload = PermissionStatusUnavailable {
+                daemon_running: is_listening,
+                status: "unknown",
+                reason: &reason,
+                next_step: &next_step,
+            };
             println!(
                 "{}",
-                serde_json::to_string_pretty(&payload).unwrap_or_else(|_| payload.to_string())
+                serde_json::to_string_pretty(&payload).expect("permission payload serializes")
             );
             return;
         }
@@ -4525,18 +4548,29 @@ pub fn run_kwin_capture_cmd(subcommand: &str, override_portal_deny: bool) {
 /// Inspect or persist the release channel. Selection never installs by itself;
 /// replacement remains explicit through `cua-driver update --apply`.
 pub fn run_channel_cmd(subcommand: &str, value: Option<&str>, json: bool) {
+    #[derive(serde::Serialize)]
+    struct ChannelStatusJson<'a> {
+        selected_channel: Option<&'static str>,
+        current_channel: Option<&'static str>,
+        current_version: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error: Option<&'a str>,
+    }
+
     if let Some(owner) = crate::updater::update_owner() {
         if json {
             let current =
                 crate::release_channel::ReleaseChannel::from_version(env!("CARGO_PKG_VERSION"));
+            let guidance = owner.guidance();
+            let payload = ChannelStatusJson {
+                selected_channel: None,
+                current_channel: current.map(crate::release_channel::ReleaseChannel::as_str),
+                current_version: env!("CARGO_PKG_VERSION"),
+                error: Some(&guidance),
+            };
             println!(
                 "{}",
-                serde_json::json!({
-                    "selected_channel": null,
-                    "current_channel": current.map(|channel| channel.as_str()),
-                    "current_version": env!("CARGO_PKG_VERSION"),
-                    "error": owner.guidance(),
-                })
+                serde_json::to_string(&payload).expect("channel status serializes")
             );
         } else {
             eprintln!("{}", owner.guidance());
@@ -4572,13 +4606,15 @@ pub fn run_channel_cmd(subcommand: &str, value: Option<&str>, json: bool) {
     let current = crate::release_channel::ReleaseChannel::from_version(env!("CARGO_PKG_VERSION"));
 
     if json {
+        let payload = ChannelStatusJson {
+            selected_channel: Some(selected.as_str()),
+            current_channel: current.map(crate::release_channel::ReleaseChannel::as_str),
+            current_version: env!("CARGO_PKG_VERSION"),
+            error: None,
+        };
         println!(
             "{}",
-            serde_json::json!({
-                "selected_channel": selected.as_str(),
-                "current_channel": current.map(|channel| channel.as_str()),
-                "current_version": env!("CARGO_PKG_VERSION"),
-            })
+            serde_json::to_string(&payload).expect("channel status serializes")
         );
     } else {
         println!("Selected channel: {selected}");

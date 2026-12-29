@@ -31,6 +31,58 @@ fn nullable_z_index_schema(_: &mut SchemaGenerator) -> Schema {
     json_schema!({"type":["integer","null"]})
 }
 
+/// Tree representation returned by `get_window_state` (STR-01).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum TreeFormat {
+    Markdown,
+    Elements,
+    Both,
+}
+
+impl TreeFormat {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Markdown => "markdown",
+            Self::Elements => "elements",
+            Self::Both => "both",
+        }
+    }
+}
+
+/// Outcome of a `since` diff request in `get_window_state` (STR-01).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, uniffi::Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum SinceStatus {
+    Diff,
+    NoChange,
+    NoBaseline,
+    UnknownSnapshot,
+    OtherWindow,
+    ViewChanged,
+    TooMuchChanged,
+    DiffTooLarge,
+    NoSnapshot,
+}
+
+impl SinceStatus {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Diff => "diff",
+            Self::NoChange => "no_change",
+            Self::NoBaseline => "no_baseline",
+            Self::UnknownSnapshot => "unknown_snapshot",
+            Self::OtherWindow => "other_window",
+            Self::ViewChanged => "view_changed",
+            Self::TooMuchChanged => "too_much_changed",
+            Self::DiffTooLarge => "diff_too_large",
+            Self::NoSnapshot => "no_snapshot",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, uniffi::Record)]
 #[serde(deny_unknown_fields)]
 pub struct ListAppsInput {}
@@ -109,7 +161,7 @@ pub struct GetWindowStateInput {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(schema_with = "tree_format_schema")]
     #[uniffi(default = None)]
-    pub tree_format: Option<String>,
+    pub tree_format: Option<TreeFormat>,
     /// Return only what changed since this earlier `snapshot_id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schemars(schema_with = "string_schema")]
@@ -130,6 +182,37 @@ pub struct GetWindowStateInput {
 
 fn tree_format_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
     schemars::json_schema!({"type":"string", "enum":["markdown","elements","both"]})
+}
+
+fn nullable_tree_format_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            {"type": "string", "enum": ["markdown", "elements", "both"]},
+            {"type": "null"}
+        ]
+    })
+}
+
+fn nullable_since_status_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    schemars::json_schema!({
+        "anyOf": [
+            {
+                "type": "string",
+                "enum": [
+                    "diff",
+                    "no_change",
+                    "no_baseline",
+                    "unknown_snapshot",
+                    "other_window",
+                    "view_changed",
+                    "too_much_changed",
+                    "diff_too_large",
+                    "no_snapshot"
+                ]
+            },
+            {"type": "null"}
+        ]
+    })
 }
 
 /// Bounds of the accessibility-walk budget, shared with every live backend
@@ -376,15 +459,17 @@ pub struct WindowStateOutput {
     pub truncation_hint: Option<String>,
     /// Which representation this response carries.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tree_format: Option<String>,
+    #[schemars(schema_with = "nullable_tree_format_schema")]
+    pub tree_format: Option<TreeFormat>,
     /// The `since` snapshot_id the caller asked to diff against.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<String>,
     /// `diff`, `no_change`, or the reason a full read was returned instead
     /// (`unknown_snapshot`, `other_window`, `view_changed`, `too_much_changed`,
-    /// `diff_too_large`, `no_snapshot`).
+    /// `diff_too_large`, `no_snapshot`, `no_baseline`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub since_status: Option<String>,
+    #[schemars(schema_with = "nullable_since_status_schema")]
+    pub since_status: Option<SinceStatus>,
     /// Added/changed/removed rows against `since`, one per line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tree_diff: Option<String>,

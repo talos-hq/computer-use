@@ -578,11 +578,7 @@ fn read_config_flag() -> Option<bool> {
 
 fn parse_env_bool(var: &str) -> Option<bool> {
     let raw = crate::env_vars::var(var)?;
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "0" | "false" | "no" | "off" => Some(false),
-        "1" | "true" | "yes" | "on" => Some(true),
-        _ => None,
-    }
+    cua_driver_core::env_flag::parse_strict_bool(&raw)
 }
 
 /// True when `version` carries any semver pre-release suffix.

@@ -1336,11 +1336,9 @@ fn element_entry(node: &crate::ax::tree::AXNode, snapshot_id: Option<u32>) -> se
     let selected = node.selected.or_else(|| {
         let role = node.role.to_ascii_lowercase();
         if role.contains("checkbox") || role.contains("radiobutton") {
-            node.value_state.as_deref().and_then(|value| match value {
-                "1" | "true" | "on" => Some(true),
-                "0" | "false" | "off" => Some(false),
-                _ => None,
-            })
+            node.value_state
+                .as_deref()
+                .and_then(cua_driver_core::env_flag::parse_strict_bool)
         } else {
             None
         }

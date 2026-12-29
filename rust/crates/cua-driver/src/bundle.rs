@@ -117,13 +117,7 @@ pub fn is_executable_inside_cuadriver_app() -> bool {
 /// (case-insensitive). Anything else, including unset, is falsy.
 #[cfg(all(target_os = "windows", test))]
 pub fn is_env_truthy(name: &str) -> bool {
-    match crate::env_vars::var(name) {
-        Some(value) => matches!(
-            value.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
-        None => false,
-    }
+    crate::env_vars::var(name).is_some_and(|value| cua_driver_core::env_flag::flag_value(&value))
 }
 
 #[cfg(test)]

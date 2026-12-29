@@ -45,12 +45,16 @@ defaults:
 
 jobs:
   source:
-    if: inputs.wheel-release == '' && !inputs.publish-pages
     runs-on: ubuntu-24.04
     outputs:
       sha: ${{ steps.source.outputs.sha }}
       version: ${{ steps.source.outputs.version }}
       sign: ${{ steps.source.outputs.sign }}
+      run_builds: ${{ steps.source.outputs.run_builds }}
+      should_publish: ${{ steps.source.outputs.should_publish }}
+      wheel_release_dispatch: ${{ steps.source.outputs.wheel_release_dispatch }}
+      should_publish_wheels: ${{ steps.source.outputs.should_publish_wheels }}
+      publish_pages_dispatch: ${{ steps.source.outputs.publish_pages_dispatch }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -61,32 +65,67 @@ jobs:
           SOURCE_REF: ${{ inputs.ref }}
           WANT_SIGN: ${{ inputs.sign }}
           WANT_PUBLISH: ${{ inputs.publish }}
+          WHEEL_RELEASE: ${{ inputs.wheel-release }}
+          WANT_PUBLISH_WHEELS: ${{ inputs.publish-wheels }}
+          WANT_PUBLISH_PAGES: ${{ inputs.publish-pages }}
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust/Cargo.toml", "rb"))["workspace"]["package"]["version"])')
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          run_builds=false
+          if [[ -z "$WHEEL_RELEASE" && "$WANT_PUBLISH_PAGES" != true ]]; then
+            run_builds=true
+          fi
           sign=false
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$GITHUB_REF" == "refs/tags/computer-use-v$version" ]]
-            sign=true
-          elif [[ "$WANT_SIGN" == true ]]; then
-            if [[ "$GITHUB_REF" == refs/heads/main && "$SOURCE_REF" == main ]]; then
+          if [[ "$run_builds" == true ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              [[ "$GITHUB_REF" == "refs/tags/computer-use-v$version" ]]
               sign=true
-            else
-              echo "::notice::Signing is available on release tags and dispatches on main using main."
+            elif [[ "$WANT_SIGN" == true ]]; then
+              if [[ "$GITHUB_REF" == refs/heads/main && "$SOURCE_REF" == main ]]; then
+                sign=true
+              else
+                echo "::notice::Signing is available on release tags and dispatches on main using main."
+              fi
+            fi
+            if [[ "$WANT_PUBLISH" == true && "$sign" != true ]]; then
+              echo "::error::Publishing requires a signed build."
+              exit 1
             fi
           fi
-          if [[ "$WANT_PUBLISH" == true && "$sign" != true ]]; then
-            echo "::error::Publishing requires a signed build."
-            exit 1
+          should_publish=false
+          if [[ "$run_builds" == true && "$sign" == true ]]; then
+            if [[ "$GITHUB_EVENT_NAME" == push || "$WANT_PUBLISH" == true ]]; then
+              should_publish=true
+            fi
+          fi
+          wheel_release_dispatch=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$WHEEL_RELEASE" ]]; then
+            wheel_release_dispatch=true
+          fi
+          should_publish_wheels=false
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            should_publish_wheels=true
+          elif [[ "$GITHUB_REF" == refs/heads/main && "$WANT_PUBLISH_WHEELS" == true ]]; then
+            should_publish_wheels=true
+          fi
+          publish_pages_dispatch=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$WANT_PUBLISH_PAGES" == true ]]; then
+            publish_pages_dispatch=true
           fi
           {
             echo "sha=$(git rev-parse HEAD)"
             echo "version=$version"
             echo "sign=$sign"
+            echo "run_builds=$run_builds"
+            echo "should_publish=$should_publish"
+            echo "wheel_release_dispatch=$wheel_release_dispatch"
+            echo "should_publish_wheels=$should_publish_wheels"
+            echo "publish_pages_dispatch=$publish_pages_dispatch"
           } >> "$GITHUB_OUTPUT"
 
   linux-build:
     needs: source
+    if: needs.source.outputs.run_builds == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -118,6 +157,7 @@ jobs:
 
   windows-build:
     needs: source
+    if: needs.source.outputs.run_builds == 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -167,6 +207,7 @@ jobs:
 
   macos-build:
     needs: source
+    if: needs.source.outputs.run_builds == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -547,7 +588,7 @@ jobs:
 
   publish:
     needs: [source, test-linux, test-windows, test-macos]
-    if: needs.source.outputs.sign == 'true' && (github.event_name == 'push' || inputs.publish)
+    if: needs.source.outputs.should_publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -581,10 +622,7 @@ jobs:
 
   build-wheels:
     needs: [source, publish]
-    if: >-
-      !cancelled() &&
-      (needs.publish.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && inputs.wheel-release != ''))
+    if: "!cancelled() && contains(fromJSON('[\"success:false\",\"skipped:true\"]'), format('{0}:{1}', needs.publish.result, needs.source.outputs.wheel_release_dispatch))"
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -615,11 +653,8 @@ jobs:
           if-no-files-found: error
 
   publish-wheels:
-    needs: build-wheels
-    if: >-
-      !cancelled() && needs.build-wheels.result == 'success' &&
-      (github.event_name == 'push' ||
-       (github.ref == 'refs/heads/main' && inputs.publish-wheels))
+    needs: [source, build-wheels]
+    if: "!cancelled() && needs.build-wheels.result == 'success' && needs.source.outputs.should_publish_wheels == 'true'"
     runs-on: ubuntu-24.04
     environment: pypi
     permissions:
@@ -633,10 +668,7 @@ jobs:
 
   build-pages:
     needs: [source, publish]
-    if: >-
-      !cancelled() &&
-      (needs.publish.result == 'success' ||
-       (github.event_name == 'workflow_dispatch' && inputs.publish-pages))
+    if: "!cancelled() && contains(fromJSON('[\"success:false\",\"skipped:true\"]'), format('{0}:{1}', needs.publish.result, needs.source.outputs.publish_pages_dispatch))"
     runs-on: ubuntu-24.04
     outputs:
       public_digest: ${{ steps.digest.outputs.value }}

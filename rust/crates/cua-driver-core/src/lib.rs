@@ -42,7 +42,7 @@ pub const PARENT_LIVENESS_STDIN_ENV: &str = "CUA_DRIVER_PARENT_LIVENESS_STDIN";
 
 /// Only the exact value `1` counts — fail-safe for anything else.
 pub fn embedded_mode() -> bool {
-    is_embedded_sentinel(std::env::var_os(EMBEDDED_ENV).as_deref())
+    is_embedded_sentinel(env_key::EnvKey::CuaDriverEmbedded.read_os().as_deref())
 }
 
 /// The [`EMBEDDED_ENV`] rule on an already-read value.
@@ -54,7 +54,10 @@ pub fn is_embedded_sentinel(value: Option<&std::ffi::OsStr>) -> bool {
 /// both sentinels prevents an ambient variable from changing ordinary
 /// standalone or MCP stdin behavior.
 pub fn parent_liveness_stdin_enabled() -> bool {
-    embedded_mode() && std::env::var_os(PARENT_LIVENESS_STDIN_ENV).is_some_and(|value| value == "1")
+    embedded_mode()
+        && env_key::EnvKey::CuaDriverParentLivenessStdin
+            .read_os()
+            .is_some_and(|value| value == "1")
 }
 
 pub mod action_record;
@@ -86,6 +89,8 @@ pub mod desktop_capture_scale;
 pub mod element_frame;
 pub mod element_query;
 pub mod element_token;
+pub mod env_flag;
+pub mod env_key;
 pub mod expectation;
 pub mod fast_path;
 pub mod ffmpeg_install;
@@ -126,6 +131,7 @@ pub mod snapshot_store;
 pub(crate) mod snapshot_test_support;
 pub mod socket_io;
 pub mod step_pacing;
+pub mod target_triple;
 pub mod text_sanitize;
 pub mod timestamp;
 pub mod tool;

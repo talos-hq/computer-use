@@ -335,23 +335,30 @@ fn verify_installed_non_macos_binary_for_history() -> anyhow::Result<()> {
 
 #[cfg(not(target_os = "macos"))]
 fn installed_package_helper_path() -> anyhow::Result<PathBuf> {
+    use cua_driver_core::env_key::EnvKey;
     #[cfg(target_os = "windows")]
-    let home = std::env::var_os("USERPROFILE");
+    let home = EnvKey::Userprofile.read_os();
     #[cfg(not(target_os = "windows"))]
-    let home = std::env::var_os("HOME");
+    let home = EnvKey::Home.read_os();
     let user_home = home
         .map(PathBuf::from)
         .ok_or_else(|| anyhow::anyhow!("user home is unavailable"))?;
     let local = crate::bundle::is_local_installation();
     let product_home = if local {
-        std::env::var_os("CUA_DRIVER_LOCAL_HOME")
+        EnvKey::CuaDriverLocalHome
+            .read_os()
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| user_home.join(".cua-driver-local"))
     } else {
-        std::env::var_os("CUA_DRIVER_HOME")
+        EnvKey::CuaDriverHome
+            .read_os()
             .filter(|value| !value.is_empty())
-            .or_else(|| std::env::var_os("CUA_DRIVER_RS_HOME").filter(|value| !value.is_empty()))
+            .or_else(|| {
+                EnvKey::CuaDriverRsHome
+                    .read_os()
+                    .filter(|value| !value.is_empty())
+            })
             .map(PathBuf::from)
             .unwrap_or_else(|| user_home.join(".cua-driver"))
     };
@@ -400,16 +407,21 @@ pub fn register_host_tools(registry: &mut ToolRegistry) {
 }
 
 pub fn history_root() -> PathBuf {
-    if let Some(home) = std::env::var_os("CUA_DRIVER_RS_HOME").filter(|value| !value.is_empty()) {
+    if let Some(home) = cua_driver_core::env_key::EnvKey::CuaDriverRsHome
+        .read_os()
+        .filter(|value| !value.is_empty())
+    {
         return PathBuf::from(home).join("computer-history");
     }
     default_history_root()
 }
 
 fn default_history_root() -> PathBuf {
+    use cua_driver_core::env_key::EnvKey;
     #[cfg(target_os = "macos")]
     {
-        let home = std::env::var_os("HOME")
+        let home = EnvKey::Home
+            .read_os()
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/tmp"));
         home.join("Library")
@@ -419,11 +431,13 @@ fn default_history_root() -> PathBuf {
     }
     #[cfg(target_os = "linux")]
     {
-        let root = std::env::var_os("XDG_STATE_HOME")
+        let root = EnvKey::XdgStateHome
+            .read_os()
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .or_else(|| {
-                std::env::var_os("HOME")
+                EnvKey::Home
+                    .read_os()
                     .map(PathBuf::from)
                     .map(|home| home.join(".local/state"))
             })
@@ -433,7 +447,8 @@ fn default_history_root() -> PathBuf {
     }
     #[cfg(target_os = "windows")]
     {
-        let root = std::env::var_os("LOCALAPPDATA")
+        let root = EnvKey::Localappdata
+            .read_os()
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("C:/Temp"));
         root.join(crate::bundle::state_namespace())
@@ -442,13 +457,8 @@ fn default_history_root() -> PathBuf {
 }
 
 fn platform_name() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "macos"
-    } else if cfg!(target_os = "windows") {
-        "windows"
-    } else {
-        "linux"
-    }
+    cua_driver_core::target_triple::HostOs::current()
+        .map_or("linux", cua_driver_core::target_triple::HostOs::as_str)
 }
 
 pub fn platform_key_store_name() -> &'static str {

@@ -275,15 +275,86 @@ impl ModelManifest {
     }
 }
 
+/// Supported ONNX Runtime host operating systems (STR-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostOs {
+    Macos,
+    Windows,
+    Linux,
+}
+
+impl HostOs {
+    #[must_use]
+    pub const fn current() -> Option<Self> {
+        if cfg!(target_os = "macos") {
+            Some(Self::Macos)
+        } else if cfg!(target_os = "windows") {
+            Some(Self::Windows)
+        } else if cfg!(target_os = "linux") {
+            Some(Self::Linux)
+        } else {
+            None
+        }
+    }
+
+    #[must_use]
+    const fn target_suffix(self) -> &'static str {
+        match self {
+            Self::Macos => "apple-darwin",
+            Self::Windows => "pc-windows-msvc",
+            Self::Linux => "unknown-linux-gnu",
+        }
+    }
+}
+
+/// Typed ONNX Runtime target triple (`<arch>-<vendor>-<os>[-<abi>]`, STR-02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetTriple {
+    X86_64AppleDarwin,
+    Aarch64AppleDarwin,
+    X86_64PcWindowsMsvc,
+    Aarch64PcWindowsMsvc,
+    X86_64UnknownLinuxGnu,
+    Aarch64UnknownLinuxGnu,
+}
+
+impl TargetTriple {
+    #[must_use]
+    pub const fn current() -> Option<Self> {
+        match (
+            HostOs::current(),
+            cfg!(target_arch = "x86_64"),
+            cfg!(target_arch = "aarch64"),
+        ) {
+            (Some(HostOs::Macos), true, _) => Some(Self::X86_64AppleDarwin),
+            (Some(HostOs::Macos), _, true) => Some(Self::Aarch64AppleDarwin),
+            (Some(HostOs::Windows), true, _) => Some(Self::X86_64PcWindowsMsvc),
+            (Some(HostOs::Windows), _, true) => Some(Self::Aarch64PcWindowsMsvc),
+            (Some(HostOs::Linux), true, _) => Some(Self::X86_64UnknownLinuxGnu),
+            (Some(HostOs::Linux), _, true) => Some(Self::Aarch64UnknownLinuxGnu),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::X86_64AppleDarwin => "x86_64-apple-darwin",
+            Self::Aarch64AppleDarwin => "aarch64-apple-darwin",
+            Self::X86_64PcWindowsMsvc => "x86_64-pc-windows-msvc",
+            Self::Aarch64PcWindowsMsvc => "aarch64-pc-windows-msvc",
+            Self::X86_64UnknownLinuxGnu => "x86_64-unknown-linux-gnu",
+            Self::Aarch64UnknownLinuxGnu => "aarch64-unknown-linux-gnu",
+        }
+    }
+}
+
 fn current_target() -> String {
-    let arch = std::env::consts::ARCH;
-    let suffix = match std::env::consts::OS {
-        "macos" => "apple-darwin",
-        "windows" => "pc-windows-msvc",
-        "linux" => "unknown-linux-gnu",
-        other => other,
-    };
-    format!("{arch}-{suffix}")
+    if let Some(triple) = TargetTriple::current() {
+        return triple.as_str().to_owned();
+    }
+    let suffix = HostOs::current().map_or(std::env::consts::OS, HostOs::target_suffix);
+    format!("{}-{suffix}", std::env::consts::ARCH)
 }
 
 fn validate_sha256(field: &'static str, value: &str) -> Result<(), ManifestError> {

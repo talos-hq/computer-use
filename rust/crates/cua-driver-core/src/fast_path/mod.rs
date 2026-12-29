@@ -76,12 +76,18 @@ pub enum FastPathMode {
 
 impl FastPathMode {
     pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "" | "off" | "false" | "0" => Some(Self::Off),
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Some(Self::Off);
+        }
+        match trimmed.to_ascii_lowercase().as_str() {
             "shadow" => Some(Self::Shadow),
             "guard" => Some(Self::Guard),
-            "on" | "true" | "1" => Some(Self::On),
-            _ => None,
+            other => match crate::env_flag::parse_strict_bool(other) {
+                Some(true) => Some(Self::On),
+                Some(false) => Some(Self::Off),
+                None => None,
+            },
         }
     }
     pub fn as_str(self) -> &'static str {

@@ -18,15 +18,18 @@ fn candidates(soname: &str, paths: &[Option<std::ffi::OsString>], maps: &str) ->
     for dir in [
         "/run/current-system/sw/lib",
         "/run/current-system/sw/share/nix-ld/lib",
-        "/usr/lib/x86_64-linux-gnu",
-        "/lib/x86_64-linux-gnu",
-        "/usr/lib/aarch64-linux-gnu",
-        "/lib/aarch64-linux-gnu",
-        "/usr/lib64",
-        "/lib64",
-        "/usr/lib",
-        "/lib",
     ] {
+        add(Path::new(dir).join(soname));
+    }
+    for arch in [
+        cua_driver_core::target_triple::HostArch::X86_64,
+        cua_driver_core::target_triple::HostArch::Aarch64,
+    ] {
+        let multiarch = arch.linux_gnu_multiarch();
+        add(Path::new("/usr/lib").join(multiarch).join(soname));
+        add(Path::new("/lib").join(multiarch).join(soname));
+    }
+    for dir in ["/usr/lib64", "/lib64", "/usr/lib", "/lib"] {
         add(Path::new(dir).join(soname));
     }
     // /proc maps are untrusted text. Only use absolute, live file names with
@@ -93,12 +96,13 @@ fn session_maps() -> String {
 /// # Safety
 /// The caller must establish the library's load-time initializer requirements.
 pub(crate) unsafe fn open(soname: &str) -> Result<libloading::Library> {
+    use cua_driver_core::env_key::EnvKey;
     let paths = [
-        "COMPUTER_USE_LIBRARY_PATH",
-        "LD_LIBRARY_PATH",
-        "NIX_LD_LIBRARY_PATH",
+        EnvKey::ComputerUseLibraryPath,
+        EnvKey::LdLibraryPath,
+        EnvKey::NixLdLibraryPath,
     ]
-    .map(std::env::var_os);
+    .map(EnvKey::read_os);
     // Avoid reading other processes on conventional systems when the loader works.
     let initial = candidates(soname, &paths, "");
     let mut errors = Vec::new();

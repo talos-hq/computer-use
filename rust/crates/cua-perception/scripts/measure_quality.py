@@ -62,7 +62,90 @@ import struct
 import sys
 from pathlib import Path, PurePosixPath
 from statistics import mean, median
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Mapping, Sequence, TypedDict
+
+
+class ExpectedText(TypedDict):
+    id: str
+    text: str
+    bounds: tuple[float, float, float, float]
+
+
+class ExpectedControl(TypedDict):
+    id: str
+    kind: str
+    label: str | None
+    state: str
+    bounds: tuple[float, float, float, float]
+
+
+class CorpusImage(TypedDict):
+    file: str
+    sha256: str
+    width: int
+    height: int
+    scenario_tags: list[str]
+    text: list[ExpectedText]
+    controls: list[ExpectedControl]
+
+
+class ModelIdentity(TypedDict):
+    id: str
+    version: str
+    revision: str
+
+
+class RuntimeIdentity(TypedDict):
+    id: str
+    version: str
+
+
+class ReferenceMachineIdentity(TypedDict):
+    id: str
+    os: str
+    arch: str
+    cpu: str
+    memory_bytes: int
+
+
+class EngineIdentity(TypedDict):
+    model: ModelIdentity
+    runtime: RuntimeIdentity
+    adapter: RuntimeIdentity
+    reference_machine: ReferenceMachineIdentity
+
+
+class CoverageMetric(TypedDict):
+    available: int
+    eligible: int
+    ratio: float | None
+
+
+class AttributeAccuracy(TypedDict):
+    status: str
+    correct: int
+    matched: int
+    evaluated: int
+    coverage: CoverageMetric
+    ratio: float | None
+
+
+class NumericSummary(TypedDict):
+    count: int
+    min: float
+    median: float
+    p95: float
+    max: float
+    mean: float
+
+
+class OptionalNumericSummary(TypedDict):
+    count: int
+    min: float | None
+    median: float | None
+    p95: float | None
+    max: float | None
+    mean: float | None
 
 
 MAX_JSON_BYTES = 32 * 1024 * 1024
@@ -171,7 +254,7 @@ def _safe_relative_file(value: Any, where: str) -> str:
     return name
 
 
-def _bounds(value: Any, where: str, width: int, height: int) -> tuple[float, float, float, float]:
+def _bounds(value: Any, where: str, width: float, height: float) -> tuple[float, float, float, float]:
     item = _closed(value, ("x", "y", "width", "height"), (), where)
     x = _number(item["x"], f"{where}.x")
     y = _number(item["y"], f"{where}.y")
@@ -211,7 +294,7 @@ def _file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def validate_manifest(manifest: dict[str, Any], manifest_path: Path) -> list[dict[str, Any]]:
+def validate_manifest(manifest: dict[str, Any], manifest_path: Path) -> list[CorpusImage]:
     top = _closed(
         manifest,
         ("schema_version", "corpus_version", "license", "coordinate_system", "metric_definitions", "images"),
@@ -235,7 +318,7 @@ def validate_manifest(manifest: dict[str, Any], manifest_path: Path) -> list[dic
         _string(item["description"], f"manifest.metric_definitions.{name}.description")
 
     root = manifest_path.parent.resolve()
-    images: list[dict[str, Any]] = []
+    images: list[CorpusImage] = []
     seen_files: set[str] = set()
     seen_hashes: set[str] = set()
     for index, raw in enumerate(_list(top["images"], "manifest.images", MAX_IMAGES)):
@@ -253,8 +336,8 @@ def validate_manifest(manifest: dict[str, Any], manifest_path: Path) -> list[dic
         if len(tags) != len({_string(tag, f"{where}.scenario_tags") for tag in tags}):
             raise MeasurementError(f"{where}.scenario_tags contains duplicates")
         expected = _closed(item["expected"], ("text", "controls"), (), f"{where}.expected")
-        text_items: list[dict[str, Any]] = []
-        control_items: list[dict[str, Any]] = []
+        text_items: list[ExpectedText] = []
+        control_items: list[ExpectedControl] = []
         ids: set[str] = set()
         for text_index, raw_text in enumerate(_list(expected["text"], f"{where}.expected.text", MAX_REGIONS_PER_IMAGE)):
             text_where = f"{where}.expected.text[{text_index}]"
@@ -324,7 +407,7 @@ def _identity_string(value: Any, where: str) -> str:
     return result
 
 
-def _identity(value: Any, where: str) -> dict[str, Any]:
+def _identity(value: Any, where: str) -> EngineIdentity:
     identity = _closed(value, ("model", "runtime", "adapter", "reference_machine"), (), where)
     model = _closed(identity["model"], ("id", "version", "revision"), (), f"{where}.model")
     runtime = _closed(identity["runtime"], ("id", "version"), (), f"{where}.runtime")
@@ -434,7 +517,7 @@ def _coordinate_space(value: Any, where: str, source_width: int, source_height: 
 def validate_results(
     document: dict[str, Any],
     expected_engine: str,
-    corpus: list[dict[str, Any]],
+    corpus: Sequence[CorpusImage],
     results_path: Path,
 ) -> dict[str, Any]:
     top = _closed(document, ("schema_version", "engine", "identity", "bindings", "images"), (), f"{expected_engine} results")
@@ -633,9 +716,9 @@ def _geometrically_compatible(left: tuple[float, float, float, float], right: tu
 
 
 def _maximum_matching(
-    expected: list[dict[str, Any]],
-    predicted: list[dict[str, Any]],
-    compatible: Callable[[dict[str, Any], dict[str, Any]], bool],
+    expected: Sequence[Mapping[str, Any]],
+    predicted: Sequence[Mapping[str, Any]],
+    compatible: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
 ) -> list[tuple[int, int]]:
     adjacency = [
         sorted(
@@ -666,7 +749,7 @@ def _ratio(matched: int, expected: int) -> float | None:
     return matched / expected if expected else None
 
 
-def _attribute_accuracy(correct: int, evaluated: int, matched: int, eligible: int) -> dict[str, Any]:
+def _attribute_accuracy(correct: int, evaluated: int, matched: int, eligible: int) -> AttributeAccuracy:
     return {
         "status": "available" if evaluated else "unavailable",
         "correct": correct,
@@ -687,7 +770,7 @@ def _percentile(values: list[float], percentile: float) -> float:
     return ordered[position]
 
 
-def _summary(values: list[float]) -> dict[str, Any]:
+def _summary(values: list[float]) -> NumericSummary:
     if not values:
         raise MeasurementError("cannot summarize an empty measurement set")
     return {
@@ -700,7 +783,7 @@ def _summary(values: list[float]) -> dict[str, Any]:
     }
 
 
-def _optional_summary(values: list[float]) -> dict[str, Any]:
+def _optional_summary(values: list[float]) -> OptionalNumericSummary | NumericSummary:
     return _summary(values) if values else {
         "count": 0,
         "min": None,
@@ -712,11 +795,11 @@ def _optional_summary(values: list[float]) -> dict[str, Any]:
 
 
 def _duplicate_neutral_false_positives(
-    expected: list[dict[str, Any]],
-    predicted: list[dict[str, Any]],
+    expected: Sequence[Mapping[str, Any]],
+    predicted: Sequence[Mapping[str, Any]],
     pairs: list[tuple[int, int]],
-    compatible: Callable[[dict[str, Any], dict[str, Any]], bool],
-    signature: Callable[[dict[str, Any]], tuple[Any, ...]],
+    compatible: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
+    signature: Callable[[Mapping[str, Any]], tuple[Any, ...]],
 ) -> int:
     matched_predictions = {prediction_index for _, prediction_index in pairs}
     false_positives = 0
@@ -733,7 +816,7 @@ def _duplicate_neutral_false_positives(
     return false_positives
 
 
-def measure_engine(corpus: list[dict[str, Any]], results: dict[str, Any], result_sha256: str) -> dict[str, Any]:
+def measure_engine(corpus: list[CorpusImage], results: dict[str, Any], result_sha256: str) -> dict[str, Any]:
     control_expected = 0
     control_matched = 0
     text_expected = 0

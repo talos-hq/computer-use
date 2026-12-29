@@ -65,7 +65,7 @@ def create_driver(
         embedded
         or claude_code_compatibility
         or platform != "darwin"
-        or os.environ.get(EMBEDDED_ENV) == "1"
+        or os.environ.get(EMBEDDED_ENV) == "1"  # env-flag-ok: exact sentinel "1" matching cua_driver_core::is_embedded_sentinel
     ):
         return create_embedded()
 

@@ -1,0 +1,60 @@
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+include = [
+    "scripts/_env.py",
+    "scripts/env_access_ratchet.py",
+    "scripts/env_flag_boundary.py",
+]
+exclude = [
+    ".git",
+    ".cache",
+    ".venv",
+    "rust/target",
+    "typescript",
+    "python/src/cua_driver/_native.py",
+    "python/src/cua_driver/_native_contract.py",
+    "compat-fixtures",
+    "examples",
+    "tests/fixtures",
+]
+
+[tool.basedpyright]
+pythonVersion = "3.11"
+typeCheckingMode = "standard"
+include = [
+    "scripts/_env.py",
+    "scripts/env_access_ratchet.py",
+    "scripts/env_flag_boundary.py",
+    "scripts/fast-path-bench.py",
+    "installer",
+    "python/clud-computer-use",
+    "python/src/cua_driver/_daemon.py",
+    "python/src/cua_driver/wrapper.py",
+    "hyprland-plugin/requalify/headless.py",
+    "hyprland-plugin/requalify/manifest.py",
+    "rust/crates/cua-perception/scripts/measure_quality.py",
+    "rust/crates/cua-perception/scripts/quality_runner.py",
+    "rust/crates/cursor-overlay/assets/build_default_theme.py",
+]
+exclude = [
+    "**/__pycache__",
+    ".git",
+    ".cache",
+    ".venv",
+    "rust/target",
+    "node_modules",
+    "typescript",
+    "compat-fixtures",
+    "examples",
+    "tests/fixtures",
+    "python/src/cua_driver/_native.py",
+    "python/src/cua_driver/_native_contract.py",
+]
+extraPaths = [
+    "scripts",
+    "rust/crates/cua-perception/scripts",
+    "python/src",
+]
+reportMissingImports = "warning"
+reportMissingModuleSource = "none"

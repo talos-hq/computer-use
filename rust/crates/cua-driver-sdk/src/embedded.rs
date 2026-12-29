@@ -638,10 +638,12 @@ impl EmbeddedCuaDriverHost {
             .unwrap_or_else(|| default_socket_path(&generation));
         prepare_endpoint(&socket_path)?;
 
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
+
         let mut command = Command::new(&self.options.binary_path);
         command
             .args(self.serve_args(&socket_path))
-            .env_clear()
+            .env_clear_all()
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(if diagnostics.is_some() {
@@ -655,10 +657,10 @@ impl EmbeddedCuaDriverHost {
         #[cfg(target_os = "windows")]
         prevent_console_window(&mut command);
         for variable in safe_environment(&self.options.environment) {
-            command.env(variable.name, variable.value);
+            command.env_pair(variable.name, variable.value);
         }
-        command.env(
-            "CUA_DRIVER_EMBEDDED_HOST_PID",
+        command.env_key(
+            EnvKey::CuaDriverEmbeddedHostPid,
             std::process::id().to_string(),
         );
 
@@ -1122,7 +1124,7 @@ pub(crate) fn inherited_managed_environment_name(name: &str) -> bool {
 pub(crate) fn safe_environment(
     overrides: &[EmbeddedEnvironmentVariable],
 ) -> Vec<EmbeddedEnvironmentVariable> {
-    merge_safe_environment(std::env::vars(), overrides)
+    merge_safe_environment(cua_driver_core::env_key::process_vars(), overrides)
 }
 
 fn merge_safe_environment(

@@ -1099,8 +1099,8 @@ mod tests {
 
     #[tokio::test]
     async fn proxy_authorization_refusal_is_a_tool_error_without_forwarding() {
-        const CHILD_ENV: &str = "CUA_DRIVER_PROXY_REFUSAL_TEST_CHILD";
-        if std::env::var_os(CHILD_ENV).is_none() {
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
+        if !EnvKey::CuaDriverProxyRefusalTestChild.is_set() {
             // Policy configuration is process-wide and immutable; keep this
             // denial out of other tests without mutating the parent environment.
             let directory = tempfile::tempdir().expect("temporary policy directory");
@@ -1112,9 +1112,9 @@ mod tests {
                     "proxy::tests::proxy_authorization_refusal_is_a_tool_error_without_forwarding",
                     "--nocapture",
                 ])
-                .env(CHILD_ENV, "1")
-                .env(cua_driver_core::policy::POLICY_FILE_ENV, &policy)
-                .env_remove(cua_driver_core::policy::MANAGED_POLICY_FILE_ENV)
+                .env_key(EnvKey::CuaDriverProxyRefusalTestChild, "1")
+                .env_key(EnvKey::CuaDriverPolicyFile, &policy)
+                .env_key_remove(EnvKey::CuaDriverManagedPolicyFile)
                 .output()
                 .expect("run isolated refusal test");
             assert!(
@@ -1169,8 +1169,8 @@ mod tests {
 
     #[test]
     fn control_disconnect_exits_with_stdin_open() {
-        const CHILD_ENV: &str = "CUA_TEST_MCP_CONTROL_STDIN_CHILD";
-        if std::env::var_os(CHILD_ENV).is_some() {
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
+        if EnvKey::CuaTestMcpControlStdinChild.is_set() {
             let result = crate::cli::run_mcp_runtime(async {
                 let cached_tools = Arc::new(serde_json::json!({"tools": []}));
                 supervise_control_connection(
@@ -1196,7 +1196,7 @@ mod tests {
                 "proxy::tests::control_disconnect_exits_with_stdin_open",
                 "--nocapture",
             ])
-            .env(CHILD_ENV, "1")
+            .env_key(EnvKey::CuaTestMcpControlStdinChild, "1")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())

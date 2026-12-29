@@ -463,11 +463,14 @@ fn instance_matches(
 }
 
 pub(super) fn probe() -> Result<(), ObserverError> {
-    let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE")
-        .map_err(|_| ObserverError::new("Hyprland observer requires an instance signature"))?;
-    let display = std::env::var("WAYLAND_DISPLAY")
-        .map_err(|_| ObserverError::new("Hyprland observer requires WAYLAND_DISPLAY"))?;
-    let runtime = std::env::var("XDG_RUNTIME_DIR").ok();
+    use cua_driver_core::env_key::EnvKey;
+    let signature = EnvKey::HyprlandInstanceSignature
+        .read()
+        .ok_or_else(|| ObserverError::new("Hyprland observer requires an instance signature"))?;
+    let display = EnvKey::WaylandDisplay
+        .read()
+        .ok_or_else(|| ObserverError::new("Hyprland observer requires WAYLAND_DISPLAY"))?;
+    let runtime = EnvKey::XdgRuntimeDir.read();
     let instances = query::<Vec<Instance>>("instances")?;
     if !instance_matches(&instances, &signature, &display, runtime.as_deref()) {
         return Err(ObserverError::new(

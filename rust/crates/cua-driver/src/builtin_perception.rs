@@ -17,9 +17,13 @@ fn asset_paths() -> Result<(PathBuf, PathBuf)> {
         Some(home) => home,
         None => {
             #[cfg(windows)]
-            let home = std::env::var_os("USERPROFILE").context("USERPROFILE not set")?;
+            let home = cua_driver_core::env_key::EnvKey::Userprofile
+                .read_os()
+                .context("USERPROFILE not set")?;
             #[cfg(not(windows))]
-            let home = std::env::var_os("HOME").context("HOME not set")?;
+            let home = cua_driver_core::env_key::EnvKey::Home
+                .read_os()
+                .context("HOME not set")?;
             PathBuf::from(home).join(crate::bundle::user_home_subdirectory())
         }
     };

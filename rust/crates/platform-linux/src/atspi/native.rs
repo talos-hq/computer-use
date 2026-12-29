@@ -177,7 +177,7 @@ const EDITABLE_WALK_RESERVE: Duration = Duration::from_millis(500);
 /// native walk actually found in CI.
 fn dbg_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var_os("CUA_ATSPI_DEBUG").is_some())
+    *ON.get_or_init(|| cua_driver_core::env_key::EnvKey::CuaAtspiDebug.is_set())
 }
 macro_rules! dlog {
     ($($arg:tt)*) => {
@@ -247,7 +247,9 @@ async fn connect_accessibility_bus(
 ) -> std::result::Result<AccessibilityConnection, atspi::AtspiError> {
     // Activates the launcher, and enables its existing bridge without UI.
     let _ = tokio::time::timeout(CALL_TIMEOUT, super::status::enable_and_connect()).await;
-    if let Some(address) = session_accessibility_bus(std::env::var("AT_SPI_BUS_ADDRESS").ok()) {
+    if let Some(address) =
+        session_accessibility_bus(cua_driver_core::env_key::EnvKey::AtSpiBusAddress.read())
+    {
         match address.parse() {
             Ok(parsed) => match AccessibilityConnection::from_address(parsed).await {
                 Ok(conn) => return Ok(conn),

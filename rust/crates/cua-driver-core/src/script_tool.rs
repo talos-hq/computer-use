@@ -85,16 +85,21 @@ pub fn enabled() -> bool {
 
 /// The setting that turned the tool off, if any.
 pub fn disabled_by() -> Option<String> {
-    let config = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
+    let config = crate::env_key::EnvKey::Home
+        .read_os()
+        .or_else(|| crate::env_key::EnvKey::Userprofile.read_os())
         .map(|home| {
             std::path::PathBuf::from(home)
                 .join(".cua-driver")
                 .join("config.json")
         });
     disabled_from(
-        std::env::var(DISABLE_ENV).ok().as_deref(),
-        std::env::var(LEGACY_ENV).ok().as_deref(),
+        crate::env_key::EnvKey::CuaDriverDisableRunScript
+            .read()
+            .as_deref(),
+        crate::env_key::EnvKey::CuaDriverExperimentalScript
+            .read()
+            .as_deref(),
         config.as_deref(),
     )
 }

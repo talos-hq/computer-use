@@ -151,7 +151,11 @@ pub fn is_wayland() -> bool {
 /// Whether startup configuration enables the native Wayland backend (default
 /// true), whatever the session.
 pub fn wayland_enabled() -> bool {
-    crate::desktop::opted_in(std::env::var(ENABLE_WAYLAND_ENV).ok().as_deref())
+    crate::desktop::opted_in(
+        cua_driver_core::env_key::EnvKey::CuaDriverRsEnableWayland
+            .read()
+            .as_deref(),
+    )
 }
 
 /// Reason string when X11 input injection cannot possibly work, so callers
@@ -165,7 +169,7 @@ pub fn wayland_input_unavailable_reason() -> Option<String> {
     if matches!(
         crate::desktop::desktop(),
         crate::desktop::Desktop::XWayland(_)
-    ) && std::env::var_os("DISPLAY").is_none()
+    ) && !cua_driver_core::env_key::EnvKey::Display.is_set()
     {
         Some(format!(
             "input cannot be delivered: pure Wayland session (no X11 DISPLAY) and \
@@ -200,23 +204,28 @@ fn wl_sockets(dir: &str) -> std::collections::HashSet<String> {
 /// including KDE (kwin) and GNOME (mutter) which expose no client protocols for
 /// this, without ever touching the host compositor or its focus. Idempotent.
 pub fn ensure_nested_session() {
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     use std::sync::OnceLock;
     static DONE: OnceLock<()> = OnceLock::new();
-    if std::env::var_os("CUA_WAYLAND_NEST").is_none() {
+    if !EnvKey::CuaWaylandNest.is_set() {
         return;
     }
     DONE.get_or_init(|| {
-        let xdg = std::env::var("XDG_RUNTIME_DIR").unwrap_or_else(|_| "/run/user/0".into());
-        let comp = std::env::var("CUA_WAYLAND_NEST_COMPOSITOR").unwrap_or_else(|_| "labwc".into());
+        let xdg = EnvKey::XdgRuntimeDir
+            .read()
+            .unwrap_or_else(|| "/run/user/0".into());
+        let comp = EnvKey::CuaWaylandNestCompositor
+            .read()
+            .unwrap_or_else(|| "labwc".into());
         let before = wl_sockets(&xdg);
         let spawned = std::process::Command::new(&comp)
-            .env("WLR_BACKENDS", "headless")
-            .env("WLR_RENDERER", "pixman")
-            .env("WLR_RENDERER_ALLOW_SOFTWARE", "1")
-            .env("WLR_LIBINPUT_NO_DEVICES", "1")
-            .env("WLR_HEADLESS_OUTPUTS", "1")
-            .env_remove("WAYLAND_DISPLAY") // headless: do not nest into the host compositor
-            .env_remove("DISPLAY")
+            .env_key(EnvKey::WlrBackends, "headless")
+            .env_key(EnvKey::WlrRenderer, "pixman")
+            .env_key(EnvKey::WlrRendererAllowSoftware, "1")
+            .env_key(EnvKey::WlrLibinputNoDevices, "1")
+            .env_key(EnvKey::WlrHeadlessOutputs, "1")
+            .env_key_remove(EnvKey::WaylandDisplay) // headless: do not nest into the host compositor
+            .env_key_remove(EnvKey::Display)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -227,8 +236,8 @@ pub fn ensure_nested_session() {
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
                 loop {
                     if let Some(sock) = wl_sockets(&xdg).difference(&before).min().cloned() {
-                        std::env::set_var("WAYLAND_DISPLAY", &sock);
-                        std::env::remove_var("DISPLAY");
+                        EnvKey::WaylandDisplay.set_process(&sock);
+                        EnvKey::Display.remove_process();
                         crate::desktop::reclassify();
                         // Publish the nested socket so external tools (e.g. a
                         // `grim` recorder) can target the same session we drive.
@@ -3797,8 +3806,8 @@ const INJECT_NAMED_KEYS: &[&str] = &[
 
 /// The control socket path, when running against the nested cua-compositor.
 pub fn inject_socket_path() -> Option<String> {
-    std::env::var("CUA_INJECT_SOCKET")
-        .ok()
+    cua_driver_core::env_key::EnvKey::CuaInjectSocket
+        .read()
         .filter(|s| !s.is_empty())
 }
 

@@ -37,7 +37,7 @@ const MCP_HTTP_TOKEN_ENV: &str = "CUA_DRIVER_RS_MCP_HTTP_TOKEN";
 /// Resolve the configured HTTP MCP port: `CUA_DRIVER_RS_MCP_HTTP_PORT` (> 0), or
 /// `None` (disabled — the daemon spawns the listener only when this is set).
 pub fn configured_port() -> anyhow::Result<Option<u16>> {
-    configured_port_from(std::env::var_os("CUA_DRIVER_RS_MCP_HTTP_PORT"))
+    configured_port_from(cua_driver_core::env_key::EnvKey::CuaDriverRsMcpHttpPort.read_os())
 }
 
 fn configured_port_from(value: Option<std::ffi::OsString>) -> anyhow::Result<Option<u16>> {
@@ -477,7 +477,7 @@ async fn read_http_request(
 }
 
 fn configured_auth_token() -> Result<String, String> {
-    configured_auth_token_from(std::env::var_os(MCP_HTTP_TOKEN_ENV))
+    configured_auth_token_from(cua_driver_core::env_key::EnvKey::CuaDriverRsMcpHttpToken.read_os())
 }
 
 fn configured_auth_token_from(value: Option<std::ffi::OsString>) -> Result<String, String> {

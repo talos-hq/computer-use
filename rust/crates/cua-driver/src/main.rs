@@ -58,7 +58,11 @@ use tracing_subscriber::EnvFilter;
 fn init_logging() {
     tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
-        .with_env_filter(log_filter(&std::env::var("CUA_LOG").unwrap_or_default()))
+        .with_env_filter(log_filter(
+            &cua_driver_core::env_key::EnvKey::CuaLog
+                .read()
+                .unwrap_or_default(),
+        ))
         .init();
     telemetry::register_stdio_observer();
 }
@@ -92,31 +96,21 @@ fn configure_startup_permission_mode(
     approve_capability_manifest: bool,
     grants: &[String],
 ) -> anyhow::Result<()> {
+    use cua_driver_core::env_key::EnvKey;
     if let Some(mode) = permission_mode {
-        std::env::set_var(cua_driver_core::authorization::PERMISSION_MODE_ENV, mode);
-    } else if dangerously_bypass_approvals
-        && std::env::var_os(cua_driver_core::authorization::PERMISSION_MODE_ENV).is_none()
-    {
+        EnvKey::CuaDriverPermissionMode.set_process(mode);
+    } else if dangerously_bypass_approvals && !EnvKey::CuaDriverPermissionMode.is_set() {
         // Retain the old flag as an unrestricted-mode compatibility alias.
-        std::env::set_var(
-            cua_driver_core::authorization::PERMISSION_MODE_ENV,
-            "unrestricted",
-        );
+        EnvKey::CuaDriverPermissionMode.set_process("unrestricted");
     }
     if dangerously_bypass_approvals {
-        std::env::set_var(cua_driver_core::authorization::DANGEROUS_BYPASS_ENV, "1");
+        EnvKey::CuaDriverDangerouslyBypassApprovals.set_process("1");
     }
     if let Some(path) = capability_manifest {
-        std::env::set_var(
-            cua_driver_core::session_manifest::CAPABILITY_MANIFEST_FILE_ENV,
-            path,
-        );
+        EnvKey::CuaDriverCapabilityManifestFile.set_process(path);
     }
     if approve_capability_manifest {
-        std::env::set_var(
-            cua_driver_core::session_manifest::CAPABILITY_MANIFEST_APPROVED_ENV,
-            "1",
-        );
+        EnvKey::CuaDriverCapabilityManifestApproved.set_process("1");
     }
     let mode =
         cua_driver_core::authorization::configured_permission_mode().map_err(anyhow::Error::msg)?;
@@ -125,7 +119,7 @@ fn configure_startup_permission_mode(
     }
     cua_driver_core::authorization::configure_launch_grants(grants).map_err(anyhow::Error::msg)?;
     cua_driver_core::authorization::validate_startup_authorization()?;
-    if std::env::var_os(cua_driver_core::authorization::PERMISSION_MODE_ENV).is_none()
+    if !cua_driver_core::env_key::EnvKey::CuaDriverPermissionMode.is_set()
         && mode == cua_driver_core::authorization::PermissionMode::Standard
     {
         eprintln!("UnrestrictedDisabled: managed startup configuration forces standard permission mode (default: unrestricted)");
@@ -154,10 +148,14 @@ fn maybe_wrap_finite_command() {
     let Ok(executable) = std::env::current_exe() else {
         return;
     };
+    use cua_driver_core::env_key::CommandEnvExt as _;
     let started_at = std::time::Instant::now();
     let status = std::process::Command::new(executable)
         .args(std::env::args_os().skip(1))
-        .env(telemetry::cli_wrapped_child_env(), "1")
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverCliTelemetryChild,
+            "1",
+        )
         .status();
     let Ok(status) = status else {
         return;
@@ -255,7 +253,7 @@ fn build_driver(
     cua_driver_sdk::CuaDriver::try_create_service_for_host(cua_driver_sdk::DriverHostOptions {
         cursor,
         host_owns_permission_ux,
-        host_bundle_id: std::env::var(cua_driver_core::HOST_BUNDLE_ID_ENV).ok(),
+        host_bundle_id: cua_driver_core::env_key::EnvKey::CuaDriverHostBundleId.read(),
         claude_code_compatibility: false,
         prepare_desktop_environment: true,
         register_host_tools: Some(register_host_tools),

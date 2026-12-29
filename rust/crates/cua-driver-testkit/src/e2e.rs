@@ -69,8 +69,9 @@ impl DisplayServer {
         }
         #[cfg(target_os = "linux")]
         {
-            match std::env::var("XDG_SESSION_TYPE")
-                .unwrap_or_else(|_| "x11".to_owned())
+            match cua_driver_core::env_key::EnvKey::XdgSessionType
+                .read()
+                .unwrap_or_else(|| "x11".to_owned())
                 .to_ascii_lowercase()
                 .as_str()
             {
@@ -432,11 +433,11 @@ pub fn environment_schema_supported(schema: &str) -> bool {
 }
 
 fn nested_inject_from_env() -> bool {
-    std::env::var_os("CUA_INJECT_SOCKET").is_some()
+    cua_driver_core::env_key::EnvKey::CuaInjectSocket.is_set()
 }
 
 fn compositor_from_env() -> Option<String> {
-    if let Ok(value) = std::env::var("CUA_E2E_COMPOSITOR") {
+    if let Some(value) = cua_driver_core::env_key::EnvKey::CuaE2eCompositor.read() {
         if !value.trim().is_empty() {
             return Some(value);
         }
@@ -449,7 +450,8 @@ fn compositor_from_env() -> Option<String> {
             Some("cua-compositor-nested".to_owned())
         }
         (Platform::Linux, DisplayServer::Wayland) => {
-            let desktop = std::env::var("XDG_CURRENT_DESKTOP")
+            let desktop = cua_driver_core::env_key::EnvKey::XdgCurrentDesktop
+                .read()
                 .unwrap_or_default()
                 .to_ascii_lowercase();
             if desktop.contains("sway") {
@@ -469,7 +471,7 @@ fn compositor_from_env() -> Option<String> {
 }
 
 fn input_backends_from_env() -> Vec<String> {
-    if let Ok(value) = std::env::var("CUA_E2E_INPUT_BACKENDS") {
+    if let Some(value) = cua_driver_core::env_key::EnvKey::CuaE2eInputBackends.read() {
         let mut backends = value
             .split(',')
             .map(str::trim)
@@ -499,8 +501,8 @@ fn input_backends_from_env() -> Vec<String> {
 }
 
 fn source_sha_from_env() -> Option<String> {
-    std::env::var("CUA_E2E_SOURCE_SHA")
-        .ok()
+    cua_driver_core::env_key::EnvKey::CuaE2eSourceSha
+        .read()
         .filter(|sha| !sha.is_empty())
 }
 
@@ -1082,14 +1084,14 @@ pub fn append_json_line<T: Serialize>(path: &Path, value: &T) -> io::Result<()> 
 }
 
 pub fn write_declaration_from_env(case: &CaseSpec) -> io::Result<()> {
-    let Some(path) = std::env::var_os("CUA_E2E_DECLARATIONS_FILE") else {
+    let Some(path) = cua_driver_core::env_key::EnvKey::CuaE2eDeclarationsFile.read_os() else {
         return Ok(());
     };
     append_json_line(&PathBuf::from(path), &CaseDeclaration::from(case.clone()))
 }
 
 pub fn write_result_from_env(result: &CaseResult) -> io::Result<()> {
-    let Some(path) = std::env::var_os("CUA_E2E_RESULTS_FILE") else {
+    let Some(path) = cua_driver_core::env_key::EnvKey::CuaE2eResultsFile.read_os() else {
         return Ok(());
     };
     append_json_line(&PathBuf::from(path), result)
@@ -1127,7 +1129,8 @@ pub fn recording_evidence(recording_dir: Option<&Path>) -> Evidence {
     let Some(recording_dir) = recording_dir else {
         return Evidence::default();
     };
-    let relative_dir = std::env::var_os("CUA_E2E_RECORDINGS_ROOT")
+    let relative_dir = cua_driver_core::env_key::EnvKey::CuaE2eRecordingsRoot
+        .read_os()
         .map(PathBuf::from)
         .and_then(|root| recording_dir.strip_prefix(root).ok().map(PathBuf::from))
         .unwrap_or_else(|| {
@@ -1159,7 +1162,7 @@ fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
 }
 
 pub fn write_environment_from_env(record: &EnvironmentRecord) -> io::Result<()> {
-    let Some(path) = std::env::var_os("CUA_E2E_ENVIRONMENT_FILE") else {
+    let Some(path) = cua_driver_core::env_key::EnvKey::CuaE2eEnvironmentFile.read_os() else {
         return Ok(());
     };
     append_json_line(&PathBuf::from(path), record)
@@ -1328,9 +1331,10 @@ struct CatalogPolicy {
 
 impl CatalogPolicy {
     fn from_environment(errors: &mut Vec<String>) -> Self {
+        use cua_driver_core::env_key::EnvKey;
         Self::parse(
-            std::env::var("CUA_E2E_EXPECTED_MIN_CELLS").ok().as_deref(),
-            std::env::var("CUA_E2E_FORBID_SKIPS").ok().as_deref(),
+            EnvKey::CuaE2eExpectedMinCells.read().as_deref(),
+            EnvKey::CuaE2eForbidSkips.read().as_deref(),
             errors,
         )
     }

@@ -1686,7 +1686,7 @@ fn video_session_payload(
 
 fn expand_tilde(path: &str) -> PathBuf {
     if let Some(rest) = path.strip_prefix("~/") {
-        if let Ok(home) = std::env::var("HOME") {
+        if let Some(home) = crate::env_key::EnvKey::Home.read() {
             return PathBuf::from(home).join(rest);
         }
     }

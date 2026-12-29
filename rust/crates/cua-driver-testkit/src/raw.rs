@@ -142,9 +142,10 @@ impl RawDriver {
         // the same isolation from the developer's installed-product state.
         let state_root = IsolatedStateRoot::for_env(&[])?;
         let mut command = Command::new(&bin);
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         command
             .args(args)
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+            .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());

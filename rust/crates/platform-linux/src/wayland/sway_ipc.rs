@@ -68,7 +68,9 @@ fn read_reply(stream: &mut impl Read, kind: u32) -> Result<Vec<u8>> {
 /// Send one `kind` request over a newly attested `SWAYSOCK` connection and
 /// read its reply by `deadline`.
 fn request(kind: u32, payload: &[u8], deadline: Instant) -> Result<Vec<u8>> {
-    let path = std::env::var_os("SWAYSOCK").context("missing SWAYSOCK")?;
+    let path = cua_driver_core::env_key::EnvKey::Swaysock
+        .read_os()
+        .context("missing SWAYSOCK")?;
     let socket = socket2::Socket::new(socket2::Domain::UNIX, socket2::Type::STREAM, None)?;
     socket.connect_timeout(&socket2::SockAddr::unix(path)?, remaining(deadline)?)?;
     let mut stream: UnixStream = socket.into();
@@ -216,7 +218,7 @@ fn parse_tree(bytes: &[u8]) -> Option<Vec<Window>> {
 }
 
 pub fn list_windows() -> Option<Vec<Window>> {
-    std::env::var_os("SWAYSOCK")?;
+    cua_driver_core::env_key::EnvKey::Swaysock.read_os()?;
     tree(crate::interaction::operation_deadline(QUERY_CAP)).ok()
 }
 

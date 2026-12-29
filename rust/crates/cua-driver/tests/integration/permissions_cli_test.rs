@@ -3,6 +3,7 @@
 
 //! `cua-driver permissions` reports usage errors with the documented exit code.
 
+use cua_driver_core::env_key::CommandEnvExt as _;
 use std::process::{Command, Stdio};
 
 #[test]
@@ -11,9 +12,15 @@ fn permissions_unknown_subcommand_is_a_usage_error() {
     let output = Command::new(env!("CARGO_BIN_EXE_computer-use"))
         .args(["permissions", "bogus"])
         .stdin(Stdio::null())
-        .env("HOME", home.path())
-        .env("CUA_DRIVER_RS_HOME", home.path())
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+        .env_key(cua_driver_core::env_key::EnvKey::Home, home.path())
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverRsHome,
+            home.path(),
+        )
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverRsTelemetryEnabled,
+            "0",
+        )
         .output()
         .expect("run cua-driver permissions with an unknown subcommand");
     assert_eq!(output.status.code(), Some(64));

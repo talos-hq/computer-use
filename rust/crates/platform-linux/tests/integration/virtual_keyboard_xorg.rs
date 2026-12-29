@@ -25,7 +25,8 @@ static SERVER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 /// The thread of the X server that reads evdev. While it is stopped the
 /// server still answers requests, as it does when it is short of CPU.
 fn input_thread() -> libc::pid_t {
-    let server = std::env::var("CUA_TEST_XORG_PID")
+    let server = cua_driver_core::env_key::EnvKey::CuaTestXorgPid
+        .read()
         .expect("CUA_TEST_XORG_PID names the X server whose input thread is stalled");
     std::fs::read_dir(format!("/proc/{server}/task"))
         .unwrap()

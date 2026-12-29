@@ -140,8 +140,8 @@ pub fn mode() -> FastPathMode {
     if let Some(mode) = FastPathMode::from_code(MODE.load(Ordering::Relaxed)) {
         return mode;
     }
-    let seeded = std::env::var(ENV_VAR)
-        .ok()
+    let seeded = crate::env_key::EnvKey::CuaDriverFastPath
+        .read()
         .and_then(|raw| FastPathMode::parse(&raw))
         .unwrap_or(FastPathMode::Off);
     let _ = MODE.compare_exchange(0, seeded.code(), Ordering::Relaxed, Ordering::Relaxed);

@@ -61,15 +61,14 @@ enum AdvertiseMode {
 pub fn ensure_chromium_accessibility_enabled() {
     static ADVERTISED: Once = Once::new();
     ADVERTISED.call_once(|| {
+        use cua_driver_core::env_key::EnvKey;
         let mode = advertise_mode_from(
-            std::env::var_os("CUA_DRIVER_RS_DISABLE_A11Y_ADVERTISE").is_some(),
-            std::env::var("CUA_DRIVER_RS_A11Y_ADVERTISE_MODE")
-                .ok()
-                .as_deref(),
-            std::env::var("XDG_CURRENT_DESKTOP")
-                .or_else(|_| std::env::var("XDG_SESSION_DESKTOP"))
-                .or_else(|_| std::env::var("DESKTOP_SESSION"))
-                .ok()
+            EnvKey::CuaDriverRsDisableA11yAdvertise.is_set(),
+            EnvKey::CuaDriverRsA11yAdvertiseMode.read().as_deref(),
+            EnvKey::XdgCurrentDesktop
+                .read()
+                .or_else(|| EnvKey::XdgSessionDesktop.read())
+                .or_else(|| EnvKey::DesktopSession.read())
                 .as_deref(),
         );
         if mode == AdvertiseMode::None {

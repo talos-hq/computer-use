@@ -78,8 +78,8 @@ impl WindowObservationBounds {
     /// Resolve bounds from the daemon environment, falling back to the
     /// adapter's own defaults for anything unset or unparsable.
     pub fn from_env(default_timeout: Duration, default_poll: Duration) -> Self {
-        let timeout = std::env::var(WINDOW_CHANGE_TIMEOUT_ENV).ok();
-        let poll = std::env::var(WINDOW_CHANGE_POLL_ENV).ok();
+        let timeout = crate::env_key::EnvKey::CuaDriverWindowChangeTimeoutMs.read();
+        let poll = crate::env_key::EnvKey::CuaDriverWindowChangePollMs.read();
         Self::from_raw(
             timeout.as_deref(),
             poll.as_deref(),

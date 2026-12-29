@@ -161,25 +161,31 @@ pub(crate) mod test_env {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let guard = DisplayOverride {
-            display: std::env::var_os("DISPLAY"),
-            wayland_display: std::env::var_os("WAYLAND_DISPLAY"),
+            display: cua_driver_core::env_key::EnvKey::Display.read_os(),
+            wayland_display: cua_driver_core::env_key::EnvKey::WaylandDisplay.read_os(),
             _lock: lock,
         };
-        std::env::set_var("DISPLAY", display);
-        std::env::remove_var("WAYLAND_DISPLAY");
+        cua_driver_core::env_key::EnvKey::Display.set_process(display);
+        cua_driver_core::env_key::EnvKey::WaylandDisplay.remove_process();
         crate::desktop::reclassify();
         guard
     }
 
     impl Drop for DisplayOverride {
         fn drop(&mut self) {
-            for (name, value) in [
-                ("DISPLAY", self.display.take()),
-                ("WAYLAND_DISPLAY", self.wayland_display.take()),
+            for (key, value) in [
+                (
+                    cua_driver_core::env_key::EnvKey::Display,
+                    self.display.take(),
+                ),
+                (
+                    cua_driver_core::env_key::EnvKey::WaylandDisplay,
+                    self.wayland_display.take(),
+                ),
             ] {
                 match value {
-                    Some(value) => std::env::set_var(name, value),
-                    None => std::env::remove_var(name),
+                    Some(value) => key.set_process(value),
+                    None => key.remove_process(),
                 }
             }
             crate::desktop::reclassify();
@@ -211,8 +217,8 @@ pub fn is_wsl() -> bool {
     use std::sync::OnceLock;
     static IS_WSL: OnceLock<bool> = OnceLock::new();
     *IS_WSL.get_or_init(|| {
-        let env_set = std::env::var_os("WSL_DISTRO_NAME").is_some()
-            || std::env::var_os("WSL_INTEROP").is_some();
+        let env_set = cua_driver_core::env_key::EnvKey::WslDistroName.is_set()
+            || cua_driver_core::env_key::EnvKey::WslInterop.is_set();
         let osrelease = std::fs::read_to_string("/proc/sys/kernel/osrelease").ok();
         detect_wsl(env_set, osrelease.as_deref())
     })
@@ -223,8 +229,8 @@ pub fn is_wsl() -> bool {
 /// isn't resolvable". Kept as a trailing fragment so callers can splice it
 /// onto a more specific message. See issue #2005.
 pub fn no_display_hint() -> String {
-    let neither_display_set =
-        std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none();
+    let neither_display_set = !cua_driver_core::env_key::EnvKey::Display.is_set()
+        && !cua_driver_core::env_key::EnvKey::WaylandDisplay.is_set();
     if is_wsl() {
         " — no usable display detected (WSL). WSLg provides $DISPLAY/$WAYLAND_DISPLAY \
          under a recent Windows 11 + 'wsl --update'; on older setups install an X server \

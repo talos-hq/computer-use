@@ -9,8 +9,9 @@
 /// back to `%USERPROFILE%` (Windows, where `HOME` is usually unset). Returns
 /// `None` when neither is set (sandboxed CI).
 pub fn default_config_path() -> Option<std::path::PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
+    crate::env_key::EnvKey::Home
+        .read_os()
+        .or_else(|| crate::env_key::EnvKey::Userprofile.read_os())
         .map(|h| {
             std::path::PathBuf::from(h)
                 .join(".cua-driver")

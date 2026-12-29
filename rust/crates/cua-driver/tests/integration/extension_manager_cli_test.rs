@@ -17,10 +17,11 @@ use std::process::{Command, Output};
 use tempfile::TempDir;
 
 fn run(home: &Path, args: &[&str]) -> Output {
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     Command::new(env!("CARGO_BIN_EXE_computer-use"))
         .args(args)
-        .env("CUA_DRIVER_RS_HOME", home)
-        .env("CUA_DRIVER_CLI_TELEMETRY_CHILD", "1")
+        .env_key(EnvKey::CuaDriverRsHome, home)
+        .env_key(EnvKey::CuaDriverCliTelemetryChild, "1")
         .output()
         .expect("run cua-driver extension command")
 }

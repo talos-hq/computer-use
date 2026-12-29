@@ -8,9 +8,10 @@ async fn cursor_registration_installs_recording_support() {
     ) {
         return;
     }
-    std::env::remove_var("DISPLAY");
-    std::env::remove_var("WAYLAND_DISPLAY");
-    std::env::remove_var("CUA_WAYLAND_NEST");
+    use cua_driver_core::env_key::EnvKey;
+    EnvKey::Display.remove_process();
+    EnvKey::WaylandDisplay.remove_process();
+    EnvKey::CuaWaylandNest.remove_process();
     let config = cursor_overlay::CursorConfig {
         enabled: false,
         ..Default::default()

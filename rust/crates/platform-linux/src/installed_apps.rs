@@ -99,8 +99,9 @@ pub fn list_installed_apps() -> Vec<InstalledApp> {
 /// Build the search-path list per the XDG Base Directory Specification.
 fn xdg_application_dirs() -> Vec<PathBuf> {
     let mut out = Vec::new();
-    let home = std::env::var("HOME").unwrap_or_default();
-    let xdg_data_home = std::env::var("XDG_DATA_HOME").unwrap_or_else(|_| {
+    use cua_driver_core::env_key::EnvKey;
+    let home = EnvKey::Home.read().unwrap_or_default();
+    let xdg_data_home = EnvKey::XdgDataHome.read().unwrap_or_else(|| {
         if home.is_empty() {
             String::new()
         } else {
@@ -110,8 +111,9 @@ fn xdg_application_dirs() -> Vec<PathBuf> {
     if !xdg_data_home.is_empty() {
         out.push(PathBuf::from(format!("{xdg_data_home}/applications")));
     }
-    let xdg_data_dirs =
-        std::env::var("XDG_DATA_DIRS").unwrap_or_else(|_| "/usr/local/share:/usr/share".to_owned());
+    let xdg_data_dirs = cua_driver_core::env_key::EnvKey::XdgDataDirs
+        .read()
+        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
     for d in xdg_data_dirs.split(':').filter(|s| !s.is_empty()) {
         out.push(PathBuf::from(format!("{d}/applications")));
     }
@@ -216,7 +218,9 @@ fn string_key(section: &str, key: &str) -> Option<String> {
     // Prefer a localized variant matching $LANG when present (`Key[xx]=...`).
     // Fall back to the bare `Key=...`. We only look at the language root
     // (everything before the first `.` or `_`), so `en_US.UTF-8` matches `en`.
-    let lang = std::env::var("LANG").unwrap_or_default();
+    let lang = cua_driver_core::env_key::EnvKey::Lang
+        .read()
+        .unwrap_or_default();
     let lang_root: String = lang.split(['.', '@']).next().unwrap_or("").to_owned();
     let lang_short: String = lang_root.split('_').next().unwrap_or("").to_owned();
 

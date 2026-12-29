@@ -146,7 +146,14 @@ def call(tool: str, args: dict[str, Any]) -> ToolCallResult:
     # so a shared session label is what lets reads and actions chain.
     if tool not in ("set_config", "get_config"):
         args = dict(args, session=SESSION)
-    p = subprocess.run([CLI, "call", tool, json.dumps(args)], capture_output=True, text=True, timeout=60)
+    p = subprocess.run(
+        [CLI, "call", tool, json.dumps(args)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
     dt = (time.perf_counter() - t) * 1000
     out = p.stdout.strip()
     data: dict[str, Any] | None = None

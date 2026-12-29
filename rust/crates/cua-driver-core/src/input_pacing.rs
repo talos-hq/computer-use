@@ -55,8 +55,8 @@ pub fn webkit_settle_cap_from_raw(raw: Option<&str>) -> Duration {
         .min(MAX_WEBKIT_SETTLE_CAP)
 }
 
-fn mouse_gap_from_env(name: &str, default_gap: Duration) -> Duration {
-    mouse_gap_from_raw(std::env::var(name).ok().as_deref(), default_gap)
+fn mouse_gap_from_env(key: crate::env_key::EnvKey, default_gap: Duration) -> Duration {
+    mouse_gap_from_raw(key.read().as_deref(), default_gap)
 }
 
 macro_rules! once {
@@ -70,19 +70,32 @@ macro_rules! once {
 
 once!(
     mouse_primer_settle,
-    mouse_gap_from_env(MOUSE_PRIMER_ENV, DEFAULT_MOUSE_PRIMER)
+    mouse_gap_from_env(
+        crate::env_key::EnvKey::CuaDriverMousePrimerMs,
+        DEFAULT_MOUSE_PRIMER
+    )
 );
 once!(
     click_gap,
-    mouse_gap_from_env(CLICK_GAP_ENV, DEFAULT_CLICK_GAP)
+    mouse_gap_from_env(
+        crate::env_key::EnvKey::CuaDriverClickGapMs,
+        DEFAULT_CLICK_GAP
+    )
 );
 once!(
     multi_click_gap,
-    mouse_gap_from_env(MULTI_CLICK_GAP_ENV, DEFAULT_MULTI_CLICK_GAP)
+    mouse_gap_from_env(
+        crate::env_key::EnvKey::CuaDriverMultiClickGapMs,
+        DEFAULT_MULTI_CLICK_GAP
+    )
 );
 once!(
     webkit_settle_cap,
-    webkit_settle_cap_from_raw(std::env::var(WEBKIT_SETTLE_ENV).ok().as_deref())
+    webkit_settle_cap_from_raw(
+        crate::env_key::EnvKey::CuaDriverWebkitSettleMs
+            .read()
+            .as_deref()
+    )
 );
 
 /// What a bounded poll saw on its last read.

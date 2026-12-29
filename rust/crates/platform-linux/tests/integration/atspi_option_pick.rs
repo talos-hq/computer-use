@@ -197,7 +197,7 @@ fn fake_combo() -> Option<(PrivateBus, tokio::runtime::Runtime, zbus::Connection
         .unwrap();
     let address = address.trim().to_owned();
     assert!(!address.is_empty(), "dbus-daemon printed no address");
-    std::env::set_var("DBUS_SESSION_BUS_ADDRESS", &address);
+    cua_driver_core::env_key::EnvKey::DbusSessionBusAddress.set_process(&address);
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()

@@ -84,7 +84,8 @@ impl TestDaemon {
         #[cfg(not(any(unix, target_os = "windows")))]
         let socket = format!("cua-driver-test-{}-{sequence}", std::process::id());
 
-        let stderr = if std::env::var_os("CUA_TEST_DRIVER_STDERR").is_some() {
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
+        let stderr = if EnvKey::CuaTestDriverStderr.is_set() {
             Stdio::inherit()
         } else {
             Stdio::null()
@@ -95,7 +96,7 @@ impl TestDaemon {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(stderr)
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false");
+            .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false");
         if !overlay_enabled {
             command.arg("--no-overlay");
         }

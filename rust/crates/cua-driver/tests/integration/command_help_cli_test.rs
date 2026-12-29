@@ -4,10 +4,11 @@
 use std::process::{Command, Output};
 
 fn run(home: &std::path::Path, args: &[&str]) -> Output {
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     Command::new(env!("CARGO_BIN_EXE_computer-use"))
         .args(args)
-        .env("CUA_DRIVER_RS_HOME", home)
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+        .env_key(EnvKey::CuaDriverRsHome, home)
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "0")
         .output()
         .expect("run cua-driver")
 }

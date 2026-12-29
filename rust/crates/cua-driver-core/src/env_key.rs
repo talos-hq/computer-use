@@ -1019,6 +1019,12 @@ impl EnvKey {
         std::env::var(self.as_str()).ok()
     }
 
+    /// Read this variable as UTF-8, preserving [`std::env::VarError`] for callers
+    /// that distinguish missing values from non-UTF-8 values.
+    pub fn read_result(self) -> Result<String, std::env::VarError> {
+        std::env::var(self.as_str())
+    }
+
     /// Read this variable as a trimmed, non-empty UTF-8 string.
     #[must_use]
     pub fn read_non_empty(self) -> Option<String> {
@@ -1059,6 +1065,20 @@ impl EnvKey {
             .as_deref()
             .and_then(crate::env_flag::parse_strict_bool)
     }
+
+    /// Set this variable in the current process environment.
+    ///
+    /// Call only during single-threaded startup or inside serialized tests.
+    pub fn set_process<V: AsRef<OsStr>>(self, value: V) {
+        std::env::set_var(self.as_str(), value);
+    }
+
+    /// Remove this variable from the current process environment.
+    ///
+    /// Call only during single-threaded startup or inside serialized tests.
+    pub fn remove_process(self) {
+        std::env::remove_var(self.as_str());
+    }
 }
 
 /// Snapshot iterator over the process environment for reviewed scrubbers.
@@ -1067,11 +1087,24 @@ pub fn process_vars_os() -> std::env::VarsOs {
     std::env::vars_os()
 }
 
-/// Typed child-process environment helpers on [`std::process::Command`].
+/// Snapshot UTF-8 iterator over the process environment for reviewed scrubbers.
+#[must_use]
+pub fn process_vars() -> std::env::Vars {
+    std::env::vars()
+}
+
+/// Typed child-process environment helpers on [`std::process::Command`] and
+/// [`tokio::process::Command`].
 pub trait CommandEnvExt {
     fn env_clear_all(&mut self) -> &mut Self;
     fn env_key<V: AsRef<OsStr>>(&mut self, key: EnvKey, value: V) -> &mut Self;
     fn env_key_remove(&mut self, key: EnvKey) -> &mut Self;
+    fn env_pair<K: AsRef<OsStr>, V: AsRef<OsStr>>(&mut self, key: K, value: V) -> &mut Self;
+    fn env_pairs<I, K, V>(&mut self, vars: I) -> &mut Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<OsStr>,
+        V: AsRef<OsStr>;
     fn env_remove_marker(&mut self, key: &OsStr) -> &mut Self;
     fn inherit_env_key(&mut self, key: EnvKey) -> &mut Self;
 }
@@ -1087,6 +1120,57 @@ impl CommandEnvExt for Command {
 
     fn env_key_remove(&mut self, key: EnvKey) -> &mut Self {
         self.env_remove(key.as_str())
+    }
+
+    fn env_pair<K: AsRef<OsStr>, V: AsRef<OsStr>>(&mut self, key: K, value: V) -> &mut Self {
+        self.env(key, value)
+    }
+
+    fn env_pairs<I, K, V>(&mut self, vars: I) -> &mut Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<OsStr>,
+        V: AsRef<OsStr>,
+    {
+        self.envs(vars)
+    }
+
+    fn env_remove_marker(&mut self, key: &OsStr) -> &mut Self {
+        self.env_remove(key)
+    }
+
+    fn inherit_env_key(&mut self, key: EnvKey) -> &mut Self {
+        if let Some(value) = key.read_os() {
+            self.env(key.as_str(), value);
+        }
+        self
+    }
+}
+
+impl CommandEnvExt for tokio::process::Command {
+    fn env_clear_all(&mut self) -> &mut Self {
+        self.env_clear()
+    }
+
+    fn env_key<V: AsRef<OsStr>>(&mut self, key: EnvKey, value: V) -> &mut Self {
+        self.env(key.as_str(), value)
+    }
+
+    fn env_key_remove(&mut self, key: EnvKey) -> &mut Self {
+        self.env_remove(key.as_str())
+    }
+
+    fn env_pair<K: AsRef<OsStr>, V: AsRef<OsStr>>(&mut self, key: K, value: V) -> &mut Self {
+        self.env(key, value)
+    }
+
+    fn env_pairs<I, K, V>(&mut self, vars: I) -> &mut Self
+    where
+        I: IntoIterator<Item = (K, V)>,
+        K: AsRef<OsStr>,
+        V: AsRef<OsStr>,
+    {
+        self.envs(vars)
     }
 
     fn env_remove_marker(&mut self, key: &OsStr) -> &mut Self {

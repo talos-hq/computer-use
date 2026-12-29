@@ -1219,9 +1219,10 @@ mod bridge_disabled_reason_tests {
 
     impl Sleeper {
         fn with_bridge(value: &str) -> Self {
+            use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
             let child = Command::new("sleep")
                 .arg("30")
-                .env("NO_AT_BRIDGE", value)
+                .env_key(EnvKey::NoAtBridge, value)
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()

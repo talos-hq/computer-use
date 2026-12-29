@@ -196,21 +196,25 @@ const HYPRLAND_REPLY_LIMIT: usize = 128;
 
 #[cfg(target_os = "linux")]
 fn sample_hyprland_cursor(stop: &AtomicBool) -> Option<(f64, f64)> {
-    let path = hyprland_socket_path(|name| std::env::var_os(name))?;
+    let path = hyprland_socket_path(crate::env_key::EnvKey::read_os)?;
     query_hyprland_cursor(&path, stop)
 }
 
 #[cfg(target_os = "linux")]
-fn hyprland_socket_path(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+fn hyprland_socket_path(
+    env: impl Fn(crate::env_key::EnvKey) -> Option<std::ffi::OsString>,
+) -> Option<PathBuf> {
+    use crate::env_key::EnvKey;
+
     // Explicit session metadata wins over a signature inherited from a
     // parent Hyprland session (e.g. nested GNOME, Sway, or X11).
-    if let Some(kind) = env("XDG_SESSION_TYPE").filter(|v| !v.is_empty()) {
+    if let Some(kind) = env(EnvKey::XdgSessionType).filter(|v| !v.is_empty()) {
         if !kind.to_str()?.eq_ignore_ascii_case("wayland") {
             return None;
         }
     }
-    let current = env("XDG_CURRENT_DESKTOP").filter(|v| !v.is_empty());
-    let session = env("XDG_SESSION_DESKTOP").filter(|v| !v.is_empty());
+    let current = env(EnvKey::XdgCurrentDesktop).filter(|v| !v.is_empty());
+    let session = env(EnvKey::XdgSessionDesktop).filter(|v| !v.is_empty());
     // The current desktop can differ from the login session in a nested
     // compositor. Only fall back to session metadata when it is absent.
     if let Some(desktop) = current.or(session) {
@@ -222,7 +226,7 @@ fn hyprland_socket_path(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Opt
             return None;
         }
     }
-    let signature = env("HYPRLAND_INSTANCE_SIGNATURE")?;
+    let signature = env(EnvKey::HyprlandInstanceSignature)?;
     let signature = signature.to_str()?;
     if signature.is_empty()
         || signature == "."
@@ -231,7 +235,7 @@ fn hyprland_socket_path(env: impl Fn(&str) -> Option<std::ffi::OsString>) -> Opt
     {
         return None;
     }
-    let runtime = env("XDG_RUNTIME_DIR")
+    let runtime = env(EnvKey::XdgRuntimeDir)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(format!("/run/user/{}", unsafe { libc::getuid() })));
     if !runtime.is_absolute() {
@@ -404,10 +408,10 @@ mod linux_cursor_tests {
     }
 
     fn environment_path(entries: &[(&str, &str)]) -> Option<PathBuf> {
-        hyprland_socket_path(|name| {
+        hyprland_socket_path(|key| {
             entries
                 .iter()
-                .find(|(key, _)| *key == name)
+                .find(|(name, _)| *name == key.as_str())
                 .map(|(_, value)| (*value).into())
         })
     }

@@ -600,6 +600,8 @@ def _rss_bytes(pid: int) -> int:
             check=False,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         if measured.returncode != 0 or not measured.stdout.strip().isdigit():
             raise RunnerError("cannot read process RSS with ps")

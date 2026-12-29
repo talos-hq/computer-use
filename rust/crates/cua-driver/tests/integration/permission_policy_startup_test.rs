@@ -4,6 +4,7 @@
 //! Explicit permission-policy configuration must fail before a daemon exposes
 //! an action endpoint.
 
+use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
 use std::process::{Command, Stdio};
 
 fn test_socket(directory: &tempfile::TempDir, suffix: &str) -> String {
@@ -34,8 +35,8 @@ fn rejected_serve(socket: &str, extra_args: &[&str]) -> std::process::Output {
     ]);
     command.args(extra_args);
     command
-        .env("CUA_DRIVER_RS_PERMISSIONS_GATE", "0")
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+        .env_key(EnvKey::CuaDriverRsPermissionsGate, "0")
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
         .output()
         .expect("run rejected cua-driver serve configuration")
 }
@@ -66,7 +67,7 @@ fn mcp_rejects_serve_only_authorization_flags() {
         let output = Command::new(env!("CARGO_BIN_EXE_computer-use"))
             .args(*args)
             .stdin(Stdio::null())
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+            .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
             .output()
             .expect("run cua-driver mcp with a serve-only authorization flag");
         assert_eq!(output.status.code(), Some(64), "args={args:?}");
@@ -91,8 +92,8 @@ fn direct_mcp_still_reads_permission_profile_from_environment() {
     let output = Command::new(env!("CARGO_BIN_EXE_computer-use"))
         .args(["mcp", "--direct"])
         .stdin(Stdio::null())
-        .env("CUA_DRIVER_PERMISSION_MODE", "bounded")
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+        .env_key(EnvKey::CuaDriverPermissionMode, "bounded")
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
         .output()
         .expect("run direct MCP with bounded profile from the environment");
 
@@ -114,9 +115,9 @@ fn missing_configured_policy_prevents_daemon_startup() {
             "--no-overlay",
             "--no-permissions-gate",
         ])
-        .env("CUA_DRIVER_POLICY_FILE", &missing_policy)
-        .env("CUA_DRIVER_RS_PERMISSIONS_GATE", "0")
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+        .env_key(EnvKey::CuaDriverPolicyFile, &missing_policy)
+        .env_key(EnvKey::CuaDriverRsPermissionsGate, "0")
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
         .output()
         .expect("run cua-driver serve with a missing configured policy");
 
@@ -150,9 +151,9 @@ fn missing_managed_policy_prevents_daemon_startup() {
             "--no-overlay",
             "--no-permissions-gate",
         ])
-        .env("CUA_DRIVER_MANAGED_POLICY_FILE", &missing_policy)
-        .env("CUA_DRIVER_RS_PERMISSIONS_GATE", "0")
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+        .env_key(EnvKey::CuaDriverManagedPolicyFile, &missing_policy)
+        .env_key(EnvKey::CuaDriverRsPermissionsGate, "0")
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
         .output()
         .expect("run cua-driver serve with a missing managed policy");
 
@@ -175,11 +176,11 @@ fn default_and_explicit_unrestricted_need_no_danger_acknowledgement() {
         command
             .args(["mcp", "--direct"])
             .stdin(Stdio::null())
-            .env_remove("CUA_DRIVER_PERMISSION_MODE")
-            .env_remove("CUA_DRIVER_DANGEROUSLY_BYPASS_APPROVALS")
-            .env_remove("CUA_DRIVER_DISABLE_UNRESTRICTED");
+            .env_key_remove(EnvKey::CuaDriverPermissionMode)
+            .env_key_remove(EnvKey::CuaDriverDangerouslyBypassApprovals)
+            .env_key_remove(EnvKey::CuaDriverDisableUnrestricted);
         if let Some(mode) = mode {
-            command.env("CUA_DRIVER_PERMISSION_MODE", mode);
+            command.env_key(EnvKey::CuaDriverPermissionMode, mode);
         }
         let output = command
             .output()
@@ -228,9 +229,9 @@ fn danger_flag_alone_selects_unrestricted_and_managed_config_can_disable_it() {
             "--no-permissions-gate",
             "--dangerously-bypass-approvals",
         ])
-        .env("CUA_DRIVER_DISABLE_UNRESTRICTED", "1")
-        .env("CUA_DRIVER_RS_PERMISSIONS_GATE", "0")
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+        .env_key(EnvKey::CuaDriverDisableUnrestricted, "1")
+        .env_key(EnvKey::CuaDriverRsPermissionsGate, "0")
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
         .output()
         .expect("run administratively disabled unrestricted mode");
 
@@ -346,8 +347,8 @@ fn removed_flags_fail_and_name_their_replacement() {
         let output = Command::new(env!("CARGO_BIN_EXE_computer-use"))
             .args(*args)
             .stdin(Stdio::null())
-            .env("CUA_DRIVER_RS_PERMISSIONS_GATE", "0")
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+            .env_key(EnvKey::CuaDriverRsPermissionsGate, "0")
+            .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
             .output()
             .expect("run cua-driver with a removed flag");
         assert_eq!(output.status.code(), Some(64), "args={args:?}");

@@ -29,7 +29,7 @@ const MAX_LINE: usize = 1024 * 1024;
 const MAX_PENDING: usize = 32;
 
 pub(crate) fn configured() -> anyhow::Result<bool> {
-    match std::env::var("CUA_DRIVER_MCP_ENVELOPES") {
+    match cua_driver_core::env_key::EnvKey::CuaDriverMcpEnvelopes.read_result() {
         Err(std::env::VarError::NotPresent) => Ok(false),
         Ok(value) if value == "0" => Ok(false),
         Ok(value) if value == "1" => Ok(true),
@@ -447,6 +447,7 @@ mod tests {
 
     #[test]
     fn extension_requires_explicit_launcher_opt_in() {
+        use cua_driver_core::env_key::CommandEnvExt as _;
         const CHILD: &str = "CUA_TEST_MCP_ENVELOPE_OPT_IN";
         if let Ok(expected) = std::env::var(CHILD) {
             match expected.as_str() {
@@ -470,10 +471,13 @@ mod tests {
                     "--exact",
                     "mcp_envelope::tests::extension_requires_explicit_launcher_opt_in",
                 ])
-                .env(CHILD, expected)
-                .env_remove("CUA_DRIVER_MCP_ENVELOPES");
+                .env_pair(CHILD, expected)
+                .env_key_remove(cua_driver_core::env_key::EnvKey::CuaDriverMcpEnvelopes);
             if let Some(value) = value {
-                child.env("CUA_DRIVER_MCP_ENVELOPES", value);
+                child.env_key(
+                    cua_driver_core::env_key::EnvKey::CuaDriverMcpEnvelopes,
+                    value,
+                );
             }
             assert!(child.output().unwrap().status.success());
         }

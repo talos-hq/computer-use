@@ -4,10 +4,11 @@
 use std::process::Command;
 
 fn run(home: &std::path::Path, args: &[&str]) -> std::process::Output {
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     Command::new(env!("CARGO_BIN_EXE_computer-use"))
         .args(args)
-        .env("CUA_DRIVER_RS_HOME", home)
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+        .env_key(EnvKey::CuaDriverRsHome, home)
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "0")
         .output()
         .expect("run cua-driver")
 }
@@ -71,19 +72,21 @@ mod pacman {
         root: &std::path::Path,
         args: &[&str],
     ) -> std::process::Output {
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         Command::new(executable)
             .args(args)
-            .env("PATH", root)
-            .env("CUA_DRIVER_RS_HOME", root)
-            .env("HOME", root)
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+            .env_key(EnvKey::Path, root)
+            .env_key(EnvKey::CuaDriverRsHome, root)
+            .env_key(EnvKey::Home, root)
+            .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "0")
             .output()
             .unwrap()
     }
 
     fn managed_executable() -> std::path::PathBuf {
         let executable = std::path::PathBuf::from(
-            std::env::var_os("PACMAN_TEST_MANAGED_EXECUTABLE")
+            cua_driver_core::env_key::EnvKey::PacmanTestManagedExecutable
+                .read_os()
                 .expect("native test requires PACMAN_TEST_MANAGED_EXECUTABLE"),
         );
         let owned = Command::new("/usr/bin/pacman")
@@ -213,7 +216,9 @@ mod pacman {
         let executable = managed_executable();
         assert_eq!(
             std::path::PathBuf::from(
-                std::env::var_os("CUA_TEST_DRIVER_BIN").expect("set testkit binary override")
+                cua_driver_core::env_key::EnvKey::CuaTestDriverBin
+                    .read_os()
+                    .expect("set testkit binary override")
             ),
             executable,
             "testkit must start the exact packaged candidate (including symlink entry points)"

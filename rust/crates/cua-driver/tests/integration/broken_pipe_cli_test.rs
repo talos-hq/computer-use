@@ -17,18 +17,19 @@ fn run_with_closed_stdout(wrapped_child: bool) -> (ExitStatus, String) {
     let mut command = Command::new(env!("CARGO_BIN_EXE_computer-use"));
     // `dump-docs` is desktop-free and prints far more than a pipe buffer, so
     // the write fails even if the reader closes after the first chunk.
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     command
         .args(["dump-docs", "--pretty"])
-        .env("CUA_DRIVER_RS_HOME", home.path())
-        .env("CUA_DRIVER_TELEMETRY_HOME", home.path())
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+        .env_key(EnvKey::CuaDriverRsHome, home.path())
+        .env_key(EnvKey::CuaDriverTelemetryHome, home.path())
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if wrapped_child {
-        command.env("CUA_DRIVER_CLI_TELEMETRY_CHILD", "1");
+        command.env_key(EnvKey::CuaDriverCliTelemetryChild, "1");
     } else {
-        command.env_remove("CUA_DRIVER_CLI_TELEMETRY_CHILD");
+        command.env_key_remove(EnvKey::CuaDriverCliTelemetryChild);
     }
     let mut child = command.spawn().expect("spawn cua-driver");
     drop(child.stdout.take());

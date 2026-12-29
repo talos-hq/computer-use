@@ -4469,6 +4469,7 @@ mod desktop_click_arrival_tests {
 
     #[tokio::test]
     async fn click_tool_delivers_when_wayland_overlay_probe_cannot_connect() {
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         const CHILD: &str = "CUA_TEST_UNAVAILABLE_CLICK_OVERLAY";
         if std::env::var_os(CHILD).is_none() {
             // Isolate process-wide Wayland environment and the cached probe from
@@ -4480,12 +4481,15 @@ mod desktop_click_arrival_tests {
                     "tools::impl_::desktop_click_arrival_tests::click_tool_delivers_when_wayland_overlay_probe_cannot_connect",
                     "--nocapture",
                 ])
-                .env(CHILD, "1")
-                .env(crate::wayland::ENABLE_WAYLAND_ENV, "1")
-                .env("WAYLAND_DISPLAY", directory.path().join("missing-compositor"))
-                .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
-                .env_remove("NIRI_SOCKET")
-                .env_remove("CUA_INJECT_SOCKET")
+                .env_pair(CHILD, "1")
+                .env_key(EnvKey::CuaDriverRsEnableWayland, "1")
+                .env_key(
+                    EnvKey::WaylandDisplay,
+                    directory.path().join("missing-compositor"),
+                )
+                .env_key_remove(EnvKey::HyprlandInstanceSignature)
+                .env_key_remove(EnvKey::NiriSocket)
+                .env_key_remove(EnvKey::CuaInjectSocket)
                 .output()
                 .unwrap();
             assert!(

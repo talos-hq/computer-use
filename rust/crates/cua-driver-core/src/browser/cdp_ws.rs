@@ -1606,7 +1606,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "needs a disposable Chrome with remote debugging allowed and a person to accept one prompt"]
     async fn real_chrome_sessions_share_one_consented_socket() {
-        let Some(path) = std::env::var_os("CUA_E2E_CHROME_DEVTOOLS_ACTIVE_PORT") else {
+        let Some(path) = crate::env_key::EnvKey::CuaE2eChromeDevtoolsActivePort.read_os() else {
             return;
         };
         let active = std::fs::read_to_string(path).unwrap();

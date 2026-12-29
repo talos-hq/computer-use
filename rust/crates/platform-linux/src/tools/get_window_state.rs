@@ -521,7 +521,9 @@ impl Tool for GetWindowStateTool {
         // path instead of embedding base64 in the response. `~` expands.
         let screenshot_out_file = args.opt_str("screenshot_out_file").map(|s| {
             if let Some(rest) = s.strip_prefix("~/") {
-                let home = std::env::var("HOME").unwrap_or_default();
+                let home = cua_driver_core::env_key::EnvKey::Home
+                    .read()
+                    .unwrap_or_default();
                 format!("{home}/{rest}")
             } else {
                 s

@@ -73,15 +73,18 @@ pub fn available() -> bool {
 /// keeps a daemon started without `XDG_CURRENT_DESKTOP` from treating GNOME
 /// as a compositor with no Shell at all.
 pub fn gnome_shell_session() -> bool {
-    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktops| {
-        desktops
-            .split(':')
-            .any(|desktop| desktop.eq_ignore_ascii_case("gnome"))
-    }) || SessionShellProbe {
-        deadline: operation_deadline(CALL_CAP),
-    }
-    .name_owner(COMPOSITOR_DEST)
-    .is_some()
+    cua_driver_core::env_key::EnvKey::XdgCurrentDesktop
+        .read()
+        .is_some_and(|desktops| {
+            desktops
+                .split(':')
+                .any(|desktop| desktop.eq_ignore_ascii_case("gnome"))
+        })
+        || SessionShellProbe {
+            deadline: operation_deadline(CALL_CAP),
+        }
+        .name_owner(COMPOSITOR_DEST)
+        .is_some()
 }
 
 /// Whether the helper plays pose tracks ([`POSE_CURSOR_API_VERSION`]).

@@ -69,7 +69,12 @@ pub fn in_batch() -> bool {
 /// batch, and whenever the operator set [`BATCH_PACING_ENV`] to `full`.
 pub fn current() -> StepPacing {
     let pacing = CURRENT.try_with(|pacing| *pacing).unwrap_or_default();
-    resolve(pacing, std::env::var(BATCH_PACING_ENV).ok().as_deref())
+    resolve(
+        pacing,
+        crate::env_key::EnvKey::CuaDriverBatchPacing
+            .read()
+            .as_deref(),
+    )
 }
 
 /// Apply the operator switch to a step's pacing. Pure, so tests do not touch

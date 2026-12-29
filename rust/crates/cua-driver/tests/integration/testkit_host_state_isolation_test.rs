@@ -51,16 +51,17 @@ fn seed_admitted_host_home() -> tempfile::TempDir {
         )
         .expect("seed admission preference");
     }
+    use cua_driver_core::env_key::EnvKey;
     // Only this single-test binary's process environment changes; it runs
     // before any thread or child exists.
-    std::env::set_var("HOME", home.path());
-    std::env::set_var("CUA_DRIVER_RS_HOME", home.path().join(".cua-driver"));
+    EnvKey::Home.set_process(home.path());
+    EnvKey::CuaDriverRsHome.set_process(home.path().join(".cua-driver"));
     if cfg!(target_os = "windows") {
-        std::env::set_var("USERPROFILE", home.path());
-        std::env::set_var("APPDATA", home.path().join("AppData").join("Roaming"));
-        std::env::set_var("LOCALAPPDATA", home.path().join("AppData").join("Local"));
+        EnvKey::Userprofile.set_process(home.path());
+        EnvKey::Appdata.set_process(home.path().join("AppData").join("Roaming"));
+        EnvKey::Localappdata.set_process(home.path().join("AppData").join("Local"));
     } else if !cfg!(target_os = "macos") {
-        std::env::set_var("XDG_STATE_HOME", home.path().join(".local").join("state"));
+        EnvKey::XdgStateHome.set_process(home.path().join(".local").join("state"));
     }
     home
 }
@@ -72,12 +73,13 @@ fn assert_admission_hint(driver_home: Option<&Path>, admitted: bool) {
     let socket = format!("/tmp/cua-history-missing-{}.sock", uuid::Uuid::new_v4());
 
     let mut command = Command::new(driver_binary());
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     command
         .args(["history", "status", "--socket", &socket])
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false");
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false");
     match driver_home {
-        Some(path) => command.env("CUA_DRIVER_RS_HOME", path),
-        None => command.env_remove("CUA_DRIVER_RS_HOME"),
+        Some(path) => command.env_key(EnvKey::CuaDriverRsHome, path),
+        None => command.env_key_remove(EnvKey::CuaDriverRsHome),
     };
     let output = command.output().expect("history status command");
     let stderr = String::from_utf8_lossy(&output.stderr);

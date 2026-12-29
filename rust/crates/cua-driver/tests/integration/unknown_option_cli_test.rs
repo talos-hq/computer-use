@@ -4,6 +4,7 @@
 //! An option the command does not take is a usage error (exit 64) that never
 //! reaches a daemon, and the documented options keep working (#4698).
 
+use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
 use cua_driver_testkit::{spawn_in_job, ChildReaper};
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
@@ -16,15 +17,15 @@ fn driver(home: &Path, args: &[&str]) -> Command {
     command
         .args(args)
         .stdin(Stdio::null())
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
-        .env("CUA_DRIVER_RS_PERMISSIONS_GATE", "0")
-        .env("HOME", home)
-        .env("USERPROFILE", home)
-        .env("LOCALAPPDATA", home)
-        .env("XDG_STATE_HOME", home)
-        .env("CUA_DRIVER_HOME", home)
-        .env("CUA_DRIVER_LOCAL_HOME", home)
-        .env("CUA_DRIVER_RS_HOME", home);
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
+        .env_key(EnvKey::CuaDriverRsPermissionsGate, "0")
+        .env_key(EnvKey::Home, home)
+        .env_key(EnvKey::Userprofile, home)
+        .env_key(EnvKey::Localappdata, home)
+        .env_key(EnvKey::XdgStateHome, home)
+        .env_key(EnvKey::CuaDriverHome, home)
+        .env_key(EnvKey::CuaDriverLocalHome, home)
+        .env_key(EnvKey::CuaDriverRsHome, home);
     command
 }
 

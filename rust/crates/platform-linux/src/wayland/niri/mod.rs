@@ -199,7 +199,10 @@ pub fn output_transforms() -> Result<HashMap<String, u32>> {
 /// Doctor note: `None` without `NIRI_SOCKET`, otherwise whether this process
 /// drives niri, its version and the single-output limit.
 pub fn health_note() -> Option<String> {
-    if std::env::var_os("NIRI_SOCKET").is_none_or(|socket| socket.is_empty()) {
+    if cua_driver_core::env_key::EnvKey::NiriSocket
+        .read_os()
+        .is_none_or(|socket| socket.is_empty())
+    {
         return None;
     }
     if !is_session() {

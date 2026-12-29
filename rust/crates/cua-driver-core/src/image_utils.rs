@@ -315,9 +315,10 @@ pub fn write_crosshair_png(png_bytes: &[u8], cx: f64, cy: f64, path: &str) -> Re
     draw_crosshair(&mut img, cx, cy);
 
     let path = if let Some(rest) = path.strip_prefix('~') {
-        let home = std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .map_err(|_| {
+        let home = crate::env_key::EnvKey::Home
+            .read()
+            .or_else(|| crate::env_key::EnvKey::Userprofile.read())
+            .ok_or_else(|| {
                 anyhow::anyhow!(
                     "Cannot expand `~` in path {path:?}: neither HOME nor USERPROFILE is set"
                 )

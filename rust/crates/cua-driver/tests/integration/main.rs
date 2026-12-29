@@ -5,13 +5,14 @@
 /// mutate process-wide environment variables (e.g. `HOME`) remain strictly
 /// isolated under `cargo test` without multiplying integration test binaries.
 pub(crate) fn run_in_fresh_process(test_path: &str) -> bool {
-    if std::env::var_os("CUA_TEST_IN_SUBPROCESS").is_some() {
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
+    if EnvKey::CuaTestInSubprocess.is_set() {
         return false;
     }
     let exe = std::env::current_exe().expect("current test executable");
     let output = std::process::Command::new(exe)
         .args(["--exact", test_path, "--nocapture"])
-        .env("CUA_TEST_IN_SUBPROCESS", "1")
+        .env_key(EnvKey::CuaTestInSubprocess, "1")
         .output()
         .expect("spawn isolated test subprocess");
     assert!(

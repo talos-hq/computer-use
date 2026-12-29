@@ -1318,8 +1318,8 @@ fn parse_permission_mode(
     }
 }
 
-fn env_flag(name: &str) -> bool {
-    std::env::var(name).is_ok_and(|value| crate::env_flag::flag_value(&value))
+fn env_flag(key: crate::env_key::EnvKey) -> bool {
+    key.flag()
 }
 
 static CONFIGURED_PERMISSION_MODE: OnceLock<Result<PermissionMode, String>> = OnceLock::new();
@@ -1344,11 +1344,11 @@ fn resolve_permission_mode(
 pub fn configured_permission_mode() -> Result<PermissionMode, String> {
     CONFIGURED_PERMISSION_MODE
         .get_or_init(|| {
-            let configured = std::env::var(PERMISSION_MODE_ENV).ok();
+            let configured = crate::env_key::EnvKey::CuaDriverPermissionMode.read();
             resolve_permission_mode(
                 configured.as_deref(),
-                env_flag(DANGEROUS_BYPASS_ENV),
-                env_flag(DISABLE_UNRESTRICTED_ENV),
+                env_flag(crate::env_key::EnvKey::CuaDriverDangerouslyBypassApprovals),
+                env_flag(crate::env_key::EnvKey::CuaDriverDisableUnrestricted),
             )
             .map_err(|error| error.to_string())
         })
@@ -1361,7 +1361,9 @@ pub fn configured_permission_mode() -> Result<PermissionMode, String> {
 pub fn validate_startup_authorization() -> anyhow::Result<()> {
     crate::policy::validate_configured_policy()?;
     let mode = configured_permission_mode().map_err(anyhow::Error::msg)?;
-    if mode == PermissionMode::Unrestricted && env_flag(DISABLE_UNRESTRICTED_ENV) {
+    if mode == PermissionMode::Unrestricted
+        && env_flag(crate::env_key::EnvKey::CuaDriverDisableUnrestricted)
+    {
         return Err(PermissionModeError::UnrestrictedDisabled.into());
     }
     let manifest_configured = crate::session_manifest::capability_manifest_configured();
@@ -1439,23 +1441,23 @@ pub fn status_json_with_provider(authorization_host: Option<&'static str>) -> se
         "permission_mode": mode.as_ref().map(|mode| mode.as_str()).ok(),
         "permission_mode_valid": mode.is_ok(),
         "permission_mode_default": "unrestricted",
-        "permission_mode_override_reason": if env_flag(DISABLE_UNRESTRICTED_ENV)
-            && std::env::var_os(PERMISSION_MODE_ENV).is_none() {
+        "permission_mode_override_reason": if env_flag(crate::env_key::EnvKey::CuaDriverDisableUnrestricted)
+            && !crate::env_key::EnvKey::CuaDriverPermissionMode.is_set() {
             Some("UnrestrictedDisabled: managed startup configuration forces standard mode")
         } else { None },
-        "permission_mode_source": if env_flag(DISABLE_UNRESTRICTED_ENV) && std::env::var_os(PERMISSION_MODE_ENV).is_none() {
+        "permission_mode_source": if env_flag(crate::env_key::EnvKey::CuaDriverDisableUnrestricted) && !crate::env_key::EnvKey::CuaDriverPermissionMode.is_set() {
             "managed_startup_configuration"
-        } else if std::env::var_os(PERMISSION_MODE_ENV).is_some() {
+        } else if crate::env_key::EnvKey::CuaDriverPermissionMode.is_set() {
             "trusted_startup_configuration"
         } else {
             "built_in_default"
         },
-        "unrestricted_disabled_by_admin": env_flag(DISABLE_UNRESTRICTED_ENV),
-        "user_policy_configured": std::env::var_os(crate::policy::POLICY_FILE_ENV).is_some(),
+        "unrestricted_disabled_by_admin": env_flag(crate::env_key::EnvKey::CuaDriverDisableUnrestricted),
+        "user_policy_configured": crate::env_key::EnvKey::CuaDriverPolicyFile.is_set(),
         "user_policy_active": matches!(policy, Ok(Some(_))),
         "user_policy_valid": policy.is_ok(),
         "user_policy_sha256": user_policy_sha256,
-        "managed_policy_configured": std::env::var_os(crate::policy::MANAGED_POLICY_FILE_ENV).is_some(),
+        "managed_policy_configured": crate::env_key::EnvKey::CuaDriverManagedPolicyFile.is_set(),
         "managed_policy_active": matches!(managed_policy, Ok(Some(_))),
         "managed_policy_valid": managed_policy.is_ok(),
         "managed_policy_sha256": managed_policy_sha256,

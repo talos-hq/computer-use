@@ -173,8 +173,9 @@ impl McpDriver {
         overlay_enabled: bool,
         prepare_recording: bool,
     ) -> Option<Self> {
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         let mut daemon_env = env.to_vec();
-        let e2e_unrestricted = std::env::var_os("CUA_E2E_UNRESTRICTED_GUI").is_some();
+        let e2e_unrestricted = EnvKey::CuaE2eUnrestrictedGui.is_set();
         let caller_selected_mode = daemon_env
             .iter()
             .any(|(name, _)| *name == "CUA_DRIVER_PERMISSION_MODE");
@@ -205,7 +206,7 @@ impl McpDriver {
             None
         };
         let mut cmd = Command::new(&bin);
-        let stderr = if std::env::var_os("CUA_TEST_DRIVER_STDERR").is_some() {
+        let stderr = if EnvKey::CuaTestDriverStderr.is_set() {
             Stdio::inherit()
         } else {
             Stdio::null()
@@ -217,7 +218,7 @@ impl McpDriver {
             // remain deterministic and must not send CI traffic to PostHog.
             // A test that exercises telemetry can explicitly override this
             // through `spawn_with_env` / `spawn_named_with_env` below.
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false");
+            .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false");
         if let Some(daemon) = &daemon {
             cmd.args(["mcp", "--socket", &daemon.socket]);
             daemon.apply_state_root(&mut cmd);
@@ -285,9 +286,11 @@ impl McpDriver {
     /// already-running daemon and skip with a clear note when it is absent.
     #[cfg(target_os = "macos")]
     pub fn spawn_macos_daemon_proxy_named(recording_label: &str) -> Option<Self> {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-        let socket = std::env::var("CUA_E2E_MACOS_DAEMON_SOCKET")
-            .unwrap_or_else(|_| format!("{home}/Library/Caches/cua-driver/cua-driver.sock"));
+        use cua_driver_core::env_key::EnvKey;
+        let home = EnvKey::Home.read().unwrap_or_else(|| "/tmp".into());
+        let socket = EnvKey::CuaE2eMacosDaemonSocket
+            .read()
+            .unwrap_or_else(|| format!("{home}/Library/Caches/cua-driver/cua-driver.sock"));
         Self::spawn_daemon_proxy_named(&socket, recording_label)
     }
 
@@ -319,7 +322,7 @@ impl McpDriver {
     }
 
     fn prepare_e2e_recording(&mut self, explicit_label: Option<&str>) {
-        let Some(root) = std::env::var_os("CUA_E2E_RECORDINGS_ROOT") else {
+        let Some(root) = cua_driver_core::env_key::EnvKey::CuaE2eRecordingsRoot.read_os() else {
             return;
         };
         let sequence = RECORDING_SEQUENCE.fetch_add(1, Ordering::Relaxed);
@@ -818,19 +821,17 @@ mod tests {
     }
 
     #[cfg(target_os = "macos")]
-    const PROXY_CHILD_ENV: &str = "CUA_TESTKIT_PROXY_CHILD";
-
-    #[cfg(target_os = "macos")]
     #[test]
     #[ignore]
     fn macos_proxy_child() {
-        if std::env::var_os(PROXY_CHILD_ENV).is_some() {
+        if cua_driver_core::env_key::EnvKey::CuaTestkitProxyChild.is_set() {
             assert!(super::McpDriver::spawn_macos_daemon_proxy_named("child").is_none());
         }
     }
 
     #[cfg(target_os = "macos")]
     fn run_proxy_child(socket: &std::path::Path) -> String {
+        use cua_driver_core::env_key::CommandEnvExt as _;
         let out = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "mcp::tests::macos_proxy_child",
@@ -838,9 +839,15 @@ mod tests {
                 "--ignored",
                 "--nocapture",
             ])
-            .env(PROXY_CHILD_ENV, "1")
-            .env("CUA_E2E_MACOS_DAEMON_SOCKET", socket)
-            .env("CUA_TEST_DRIVER_BIN", socket.with_extension("missing-bin"))
+            .env_key(cua_driver_core::env_key::EnvKey::CuaTestkitProxyChild, "1")
+            .env_key(
+                cua_driver_core::env_key::EnvKey::CuaE2eMacosDaemonSocket,
+                socket,
+            )
+            .env_key(
+                cua_driver_core::env_key::EnvKey::CuaTestDriverBin,
+                socket.with_extension("missing-bin"),
+            )
             .output()
             .unwrap();
         assert!(out.status.success());

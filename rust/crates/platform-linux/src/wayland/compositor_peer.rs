@@ -49,19 +49,26 @@ pub(super) fn wayland_connection_with_timeout(
 pub(super) fn wayland_socket_with_timeout(
     timeout: Duration,
 ) -> Result<std::os::unix::net::UnixStream> {
-    if std::env::var_os("WAYLAND_SOCKET").is_some() {
+    use cua_driver_core::env_key::EnvKey;
+    if EnvKey::WaylandSocket.is_set() {
         bail!("compositor observation requires a named WAYLAND_DISPLAY socket");
     }
-    let display =
-        PathBuf::from(std::env::var_os("WAYLAND_DISPLAY").context("missing WAYLAND_DISPLAY")?);
+    let display = PathBuf::from(
+        EnvKey::WaylandDisplay
+            .read_os()
+            .context("missing WAYLAND_DISPLAY")?,
+    );
     let path = if display.is_absolute() {
         display
     } else {
         if display.components().count() != 1 {
             bail!("invalid WAYLAND_DISPLAY socket name");
         }
-        let runtime =
-            PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").context("missing XDG_RUNTIME_DIR")?);
+        let runtime = PathBuf::from(
+            EnvKey::XdgRuntimeDir
+                .read_os()
+                .context("missing XDG_RUNTIME_DIR")?,
+        );
         if !runtime.is_absolute() {
             bail!("XDG_RUNTIME_DIR must be absolute");
         }

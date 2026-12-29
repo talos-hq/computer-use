@@ -100,7 +100,7 @@ pub fn reexec_disclaimed_if_needed(socket_lock: Option<&std::fs::File>) {
     let inherited_lock = socket_lock
         .filter(|lock| set_inheritable(lock, true))
         .map(InheritedLock);
-    let env: Vec<CString> = match std::env::vars_os()
+    let env: Vec<CString> = match cua_driver_core::env_key::process_vars_os()
         .map(|(key, value)| {
             let mut entry = key.into_vec();
             entry.push(b'=');

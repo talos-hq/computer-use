@@ -430,7 +430,7 @@ impl Tool for ReplayTrajectoryTool {
         let dir = {
             let p = std::path::PathBuf::from(&dir_str);
             if let Some(relative) = dir_str.strip_prefix("~/") {
-                if let Ok(home) = std::env::var("HOME") {
+                if let Some(home) = crate::env_key::EnvKey::Home.read() {
                     std::path::PathBuf::from(home).join(relative)
                 } else {
                     p

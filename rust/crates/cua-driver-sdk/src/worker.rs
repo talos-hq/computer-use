@@ -181,6 +181,7 @@ pub(crate) struct PrivateWorkerClient {
 impl PrivateWorkerClient {
     pub(crate) fn spawn(options: ValidatedWorkerOptions) -> Result<Arc<Self>, DriverError> {
         let generation = Uuid::new_v4().to_string();
+        use cua_driver_core::env_key::CommandEnvExt as _;
         let mut command = Command::new(&options.binary_path);
         command
             .arg("__private-worker")
@@ -193,9 +194,9 @@ impl PrivateWorkerClient {
             } else {
                 Stdio::null()
             })
-            .env_clear();
+            .env_clear_all();
         for variable in safe_environment(&options.environment) {
-            command.env(variable.name, variable.value);
+            command.env_pair(variable.name, variable.value);
         }
 
         let mut child = command.spawn().map_err(|error| DriverError::Worker {

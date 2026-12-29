@@ -32,12 +32,14 @@ const CPU_LIMIT_GRACE_SECONDS: u64 = 5;
 /// to it; a runtime that spills an allocation arena into the system temporary
 /// directory would otherwise fail.
 pub(super) fn base_command(program: &Path, working_directory: &Path) -> Command {
+    use crate::env_key::{CommandEnvExt as _, EnvKey};
+
     let mut command = Command::new(program);
     command
-        .env_clear()
-        .env("TMPDIR", working_directory)
-        .env("TMP", working_directory)
-        .env("TEMP", working_directory)
+        .env_clear_all()
+        .env_key(EnvKey::Tmpdir, working_directory)
+        .env_key(EnvKey::Tmp, working_directory)
+        .env_key(EnvKey::Temp, working_directory)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())

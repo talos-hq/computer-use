@@ -22,8 +22,8 @@ pub async fn enable_and_connect() -> Result<zbus::Connection> {
             .await
             .context("could not enable AT-SPI")?;
     }
-    if let Some(preferred) = std::env::var("AT_SPI_BUS_ADDRESS")
-        .ok()
+    if let Some(preferred) = cua_driver_core::env_key::EnvKey::AtSpiBusAddress
+        .read()
         .filter(|v| !v.is_empty())
     {
         if let Ok(Ok(connection)) =
@@ -64,7 +64,7 @@ pub fn probe() -> Result<String> {
                 let enabled = status.get_property::<bool>("IsEnabled").await.ok();
                 let reader = status.get_property::<bool>("ScreenReaderEnabled").await.ok();
                 Ok(format!("accessibility bus and registry reachable; IsEnabled={enabled:?}, ScreenReaderEnabled={reader:?}; QT_LINUX_ACCESSIBILITY_ALWAYS_ON={}",
-                    std::env::var("QT_LINUX_ACCESSIBILITY_ALWAYS_ON").unwrap_or_else(|_| "unset (set to 1 when launching Qt apps that expose no tree)".into())))
+                    cua_driver_core::env_key::EnvKey::QtLinuxAccessibilityAlwaysOn.read().unwrap_or_else(|| "unset (set to 1 when launching Qt apps that expose no tree)".into())))
             }).await.context("AT-SPI probe timed out")?
         })
     }).join().map_err(|_| anyhow::anyhow!("AT-SPI probe panicked"))?

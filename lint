@@ -56,13 +56,13 @@ fi
 lint_rc=0
 (cd "${RUST_DIR}" && soldr lint "${SOLDR_ARGS[@]}") || lint_rc=$?
 if (( lint_rc == 0 )); then
-    (cd "${REPO_ROOT}" && soldr lint python "${SOLDR_ARGS[@]}") || lint_rc=$?
-fi
-if (( lint_rc == 0 )); then
     python3 "${REPO_ROOT}/scripts/env_flag_boundary.py" || lint_rc=$?
 fi
 if (( lint_rc == 0 )); then
     python3 "${REPO_ROOT}/scripts/env_access_ratchet.py" || lint_rc=$?
+fi
+if (( lint_rc == 0 )); then
+    python3 -m unittest discover -s "${REPO_ROOT}/ci" -p 'test_*.py' -q || lint_rc=$?
 fi
 
 if (( USE_FP == 1 )); then

@@ -41,8 +41,8 @@ pub fn current_daemon_metadata() -> DaemonMetadata {
         mcp_protocol_version: cua_driver_contract::MCP_PROTOCOL_VERSION.to_owned(),
         pid: std::process::id(),
         embedded: crate::embedded_mode(),
-        host_bundle_id: std::env::var(crate::HOST_BUNDLE_ID_ENV)
-            .ok()
+        host_bundle_id: crate::env_key::EnvKey::CuaDriverHostBundleId
+            .read()
             .filter(|value| !value.is_empty()),
         permissions_pending: false,
     }
@@ -155,12 +155,16 @@ pub fn request_daemon_metadata(socket_path: &str) -> anyhow::Result<DaemonMetada
 pub fn socket_path_for_namespace(namespace: &str) -> String {
     #[cfg(target_os = "macos")]
     {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+        let home = crate::env_key::EnvKey::Home
+            .read()
+            .unwrap_or_else(|| "/tmp".into());
         format!("{home}/Library/Caches/{namespace}/{namespace}.sock")
     }
     #[cfg(target_os = "linux")]
     {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+        let home = crate::env_key::EnvKey::Home
+            .read()
+            .unwrap_or_else(|| "/tmp".into());
         format!("{home}/.cache/{namespace}/{namespace}.sock")
     }
     #[cfg(target_os = "windows")]
@@ -272,7 +276,8 @@ pub fn daemon_lock_path(socket_path: &str) -> std::path::PathBuf {
         // uppercased name, because Windows compares pipe names
         // case-insensitively and a name can outgrow a path component.
         use sha2::Digest as _;
-        let base = std::env::var_os("LOCALAPPDATA")
+        let base = crate::env_key::EnvKey::Localappdata
+            .read_os()
             .map(std::path::PathBuf::from)
             .unwrap_or_else(std::env::temp_dir);
         let digest = sha2::Sha256::digest(socket_path.to_uppercase().as_bytes());

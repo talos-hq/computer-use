@@ -357,7 +357,7 @@ async fn read_request(reader: &mut (impl AsyncRead + Unpin)) -> HttpResult<Reque
 }
 
 pub fn configured_port() -> anyhow::Result<Option<u16>> {
-    match std::env::var("CUA_DRIVER_ENVELOPE_HTTP_PORT") {
+    match cua_driver_core::env_key::EnvKey::CuaDriverEnvelopeHttpPort.read_result() {
         Err(std::env::VarError::NotPresent) => Ok(None),
         Ok(value) => {
             let port = value.parse::<u16>()?;
@@ -404,11 +404,12 @@ fn select_session_mode(
 }
 
 fn configured_session_mode() -> anyhow::Result<cua_driver_sdk::SessionPermissionMode> {
-    let requested = match std::env::var("CUA_DRIVER_ENVELOPE_PERMISSION_MODE") {
-        Ok(value) => Some(value),
-        Err(std::env::VarError::NotPresent) => None,
-        Err(error) => return Err(error.into()),
-    };
+    let requested =
+        match cua_driver_core::env_key::EnvKey::CuaDriverEnvelopePermissionMode.read_result() {
+            Ok(value) => Some(value),
+            Err(std::env::VarError::NotPresent) => None,
+            Err(error) => return Err(error.into()),
+        };
     let host =
         cua_driver_core::authorization::configured_permission_mode().map_err(anyhow::Error::msg)?;
     let has_manifest = cua_driver_core::session_manifest::configured_capability_manifest()
@@ -504,6 +505,7 @@ mod tests {
 
     #[test]
     fn envelope_startup_mode_needs_no_acknowledgement() {
+        use cua_driver_core::env_key::CommandEnvExt as _;
         const CHILD: &str = "CUA_TEST_ENVELOPE_MODE_CHILD";
         if let Ok(expected) = std::env::var(CHILD) {
             let selected = configured_session_mode();
@@ -569,20 +571,29 @@ mod tests {
                     "driver_service_http::tests::envelope_startup_mode_needs_no_acknowledgement",
                     "--nocapture",
                 ])
-                .env(CHILD, expected)
-                .env("CUA_DRIVER_PERMISSION_MODE", host)
-                .env(
-                    "CUA_DRIVER_DANGEROUSLY_BYPASS_APPROVALS",
+                .env_pair(CHILD, expected)
+                .env_key(
+                    cua_driver_core::env_key::EnvKey::CuaDriverPermissionMode,
+                    host,
+                )
+                .env_key(
+                    cua_driver_core::env_key::EnvKey::CuaDriverDangerouslyBypassApprovals,
                     if acknowledged { "1" } else { "0" },
                 )
-                .env_remove("CUA_DRIVER_ENVELOPE_PERMISSION_MODE")
-                .env_remove("CUA_DRIVER_CAPABILITY_MANIFEST_FILE")
-                .env_remove("CUA_DRIVER_SESSION_POLICY_FILE");
+                .env_key_remove(cua_driver_core::env_key::EnvKey::CuaDriverEnvelopePermissionMode)
+                .env_key_remove(cua_driver_core::env_key::EnvKey::CuaDriverCapabilityManifestFile)
+                .env_key_remove(cua_driver_core::env_key::EnvKey::CuaDriverSessionPolicyFile);
             if manifest {
-                command.env("CUA_DRIVER_CAPABILITY_MANIFEST_FILE", file.path());
+                command.env_key(
+                    cua_driver_core::env_key::EnvKey::CuaDriverCapabilityManifestFile,
+                    file.path(),
+                );
             }
             if let Some(requested) = requested {
-                command.env("CUA_DRIVER_ENVELOPE_PERMISSION_MODE", requested);
+                command.env_key(
+                    cua_driver_core::env_key::EnvKey::CuaDriverEnvelopePermissionMode,
+                    requested,
+                );
             }
             let output = command.output().unwrap();
             assert!(

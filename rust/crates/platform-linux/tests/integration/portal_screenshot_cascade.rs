@@ -163,16 +163,17 @@ fn capture_with_portal_answer(answer: Answer) -> Option<anyhow::Result<Vec<u8>>>
             .await
             .expect("own org.freedesktop.portal.Desktop on the private bus")
     });
-    std::env::set_var("DBUS_SESSION_BUS_ADDRESS", &bus.address);
-    std::env::set_var("CUA_DRIVER_RS_ENABLE_WAYLAND", "1");
-    std::env::set_var("WAYLAND_DISPLAY", directory.path().join("no-compositor"));
-    for name in [
-        "DISPLAY",
-        "HYPRLAND_INSTANCE_SIGNATURE",
-        "CUA_INJECT_SOCKET",
-        "XDG_CURRENT_DESKTOP",
+    use cua_driver_core::env_key::EnvKey;
+    EnvKey::DbusSessionBusAddress.set_process(&bus.address);
+    EnvKey::CuaDriverRsEnableWayland.set_process("1");
+    EnvKey::WaylandDisplay.set_process(directory.path().join("no-compositor"));
+    for key in [
+        EnvKey::Display,
+        EnvKey::HyprlandInstanceSignature,
+        EnvKey::CuaInjectSocket,
+        EnvKey::XdgCurrentDesktop,
     ] {
-        std::env::remove_var(name);
+        key.remove_process();
     }
     Some(platform_linux::capture::screenshot_display_bytes())
 }

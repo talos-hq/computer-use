@@ -19,7 +19,15 @@ import ast
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+
+@dataclass(frozen=True)
+class BoundaryHit:
+    lineno: int
+    message: str
+
 
 ROOT = Path(__file__).resolve().parent.parent
 EXEMPT = frozenset(
@@ -62,13 +70,13 @@ def _is_bool_literal(node: ast.AST) -> bool:
     return False
 
 
-def scan_python(source: str) -> list[tuple[int, str]]:
+def scan_python(source: str) -> list[BoundaryHit]:
     try:
         tree = ast.parse(source)
     except SyntaxError:
         return []
     lines = source.splitlines()
-    hits: list[tuple[int, str]] = []
+    hits: list[BoundaryHit] = []
     for node in ast.walk(tree):
         if not isinstance(node, ast.Compare):
             continue
@@ -80,19 +88,19 @@ def scan_python(source: str) -> list[tuple[int, str]]:
                 if (_is_env_lookup(left) and _is_bool_literal(right)) or (
                     _is_env_lookup(right) and _is_bool_literal(left)
                 ):
-                    hits.append((node.lineno, "hand-rolled Python boolean env comparison"))
+                    hits.append(BoundaryHit(node.lineno, "hand-rolled Python boolean env comparison"))
             left = right
     return hits
 
 
-def scan_rust(source: str) -> list[tuple[int, str]]:
-    hits: list[tuple[int, str]] = []
+def scan_rust(source: str) -> list[BoundaryHit]:
+    hits: list[BoundaryHit] = []
     for lineno, line in enumerate(source.splitlines(), start=1):
         stripped = line.lstrip()
         if stripped.startswith("//"):
             continue
         if RUST_HAND_ROLLED_BOOL_RE.search(line):
-            hits.append((lineno, "hand-rolled Rust boolean env-flag match"))
+            hits.append(BoundaryHit(lineno, "hand-rolled Rust boolean env-flag match"))
     return hits
 
 
@@ -116,7 +124,13 @@ def _is_production_source(path: str) -> bool:
 
 def scan_repo(root: Path = ROOT) -> list[str]:
     files = subprocess.run(
-        ["git", "ls-files"], cwd=root, check=True, capture_output=True, text=True
+        ["git", "ls-files"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     ).stdout.splitlines()
     findings: list[str] = []
     for path in sorted(files):
@@ -127,8 +141,8 @@ def scan_repo(root: Path = ROOT) -> list[str]:
         except (OSError, UnicodeDecodeError):
             continue
         hits = scan_rust(source) if path.endswith(".rs") else scan_python(source)
-        for lineno, message in hits:
-            findings.append(f"{path}:{lineno}: {message}")
+        for hit in hits:
+            findings.append(f"{path}:{hit.lineno}: {hit.message}")
     return findings
 
 

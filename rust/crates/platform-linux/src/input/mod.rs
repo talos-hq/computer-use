@@ -496,7 +496,9 @@ fn supports_parallel_pointer_injection(display: *mut x11::xlib::Display) -> Resu
         );
     }
     if is_xtigervnc_process_running() {
-        let display_name = std::env::var("DISPLAY").unwrap_or_else(|_| "<unknown>".to_owned());
+        let display_name = cua_driver_core::env_key::EnvKey::Display
+            .read()
+            .unwrap_or_else(|| "<unknown>".to_owned());
         bail!(
             "parallel_mouse_drag is not supported on display {display_name} because the active X server is Xtigervnc. \
              Xtigervnc exposes only its built-in VNC/XTEST devices, so Linux uinput/libinput pointers \
@@ -507,7 +509,9 @@ fn supports_parallel_pointer_injection(display: *mut x11::xlib::Display) -> Resu
 }
 
 fn is_xtigervnc_process_running() -> bool {
-    let display = std::env::var("DISPLAY").unwrap_or_default();
+    let display = cua_driver_core::env_key::EnvKey::Display
+        .read()
+        .unwrap_or_default();
     // Extract display number from DISPLAY (e.g., ":0" -> "0", "host:1.0" -> "1")
     let display_num = display
         .rsplit(':')
@@ -551,7 +555,9 @@ pub fn check_parallel_pointer_support() -> Result<()> {
 /// the server's standard `/tmp/.X{N}-lock` file. Used to recognise servers that
 /// can't expose uinput/libinput pointers as real X input slaves.
 fn x_server_exe_name() -> Option<String> {
-    let display = std::env::var("DISPLAY").unwrap_or_default();
+    let display = cua_driver_core::env_key::EnvKey::Display
+        .read()
+        .unwrap_or_default();
     let display_num = display
         .rsplit(':')
         .next()
@@ -650,13 +656,14 @@ fn kde_x11_uinput_hotplug_is_unsafe(
 }
 
 fn kde_x11_uinput_hotplug_is_unsafe_from_env() -> bool {
-    let session_type = std::env::var("XDG_SESSION_TYPE").ok();
-    let current_desktop = std::env::var("XDG_CURRENT_DESKTOP").ok();
-    let session_desktop = std::env::var("XDG_SESSION_DESKTOP").ok();
-    let desktop_session = std::env::var("DESKTOP_SESSION").ok();
-    let kde_full_session = std::env::var("KDE_FULL_SESSION").ok();
-    let display = std::env::var("DISPLAY").ok();
-    let wayland_display = std::env::var("WAYLAND_DISPLAY").ok();
+    use cua_driver_core::env_key::EnvKey;
+    let session_type = EnvKey::XdgSessionType.read();
+    let current_desktop = EnvKey::XdgCurrentDesktop.read();
+    let session_desktop = EnvKey::XdgSessionDesktop.read();
+    let desktop_session = EnvKey::DesktopSession.read();
+    let kde_full_session = EnvKey::KdeFullSession.read();
+    let display = EnvKey::Display.read();
+    let wayland_display = EnvKey::WaylandDisplay.read();
 
     kde_x11_uinput_hotplug_is_unsafe(
         session_type.as_deref(),
@@ -1699,7 +1706,7 @@ pub fn x11_activate_window_persistent(xid: u64) -> Result<Option<u64>> {
     if display.is_null() {
         bail!(
             "cannot activate window: no X display (DISPLAY={:?})",
-            std::env::var("DISPLAY").ok()
+            cua_driver_core::env_key::EnvKey::Display.read()
         );
     }
     let prior = ewmh_active_window(display);
@@ -3622,7 +3629,7 @@ fn connect_x11_for_input() -> Result<(RustConnection, usize)> {
     let (conn, screen) = RustConnection::connect(None).map_err(|e| {
         anyhow!(
             "cannot inject input: X11 connection failed (DISPLAY={:?}): {e}",
-            std::env::var("DISPLAY").ok()
+            cua_driver_core::env_key::EnvKey::Display.read()
         )
     })?;
     action::fence(conn.stream())?;

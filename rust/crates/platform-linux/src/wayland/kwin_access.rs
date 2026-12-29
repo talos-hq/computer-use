@@ -326,10 +326,16 @@ fn exec_program<'a>(fields: &HashMap<&str, &'a str>) -> Option<&'a str> {
 }
 
 fn desktop_entry_path() -> Option<PathBuf> {
-    std::env::var_os("XDG_DATA_HOME")
+    use cua_driver_core::env_key::EnvKey;
+    EnvKey::XdgDataHome
+        .read_os()
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .or_else(|| {
+            EnvKey::Home
+                .read_os()
+                .map(|home| PathBuf::from(home).join(".local/share"))
+        })
         .map(|data| data.join("applications").join(DESKTOP_ENTRY))
 }
 

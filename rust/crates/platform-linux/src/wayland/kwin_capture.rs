@@ -263,7 +263,11 @@ fn ids() -> &'static Mutex<WindowIds> {
 /// A daemon started without a desktop name still probes: an unset name says
 /// nothing, and skipping would lose the exact-window route on a real KWin.
 pub(crate) fn may_be_session() -> bool {
-    desktop_may_be_kde(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref())
+    desktop_may_be_kde(
+        cua_driver_core::env_key::EnvKey::XdgCurrentDesktop
+            .read()
+            .as_deref(),
+    )
 }
 
 fn desktop_may_be_kde(desktop: Option<&str>) -> bool {

@@ -816,17 +816,17 @@ pub fn parse_command() -> Command {
     // than threading through `Command`: all consumers read
     // `cua_driver_core::embedded_mode()` and children inherit the mode.
     if args.iter().any(|a| a == "--embedded") {
-        std::env::set_var(cua_driver_core::EMBEDDED_ENV, "1");
+        cua_driver_core::env_key::EnvKey::CuaDriverEmbedded.set_process("1");
     }
     if let Some(id) = flag_value(&args, "--host-bundle-id") {
-        std::env::set_var(cua_driver_core::HOST_BUNDLE_ID_ENV, id);
+        cua_driver_core::env_key::EnvKey::CuaDriverHostBundleId.set_process(id);
     }
     // Internal host/daemon lifetime contract. The daemon reads from a
     // dedicated inherited stdin pipe and shuts down on EOF. The core helper
     // additionally requires embedded mode, so this can never reinterpret an
     // ordinary MCP proxy's JSON-RPC stdin.
     if args.iter().any(|a| a == "--parent-liveness-stdio") {
-        std::env::set_var(cua_driver_core::PARENT_LIVENESS_STDIN_ENV, "1");
+        cua_driver_core::env_key::EnvKey::CuaDriverParentLivenessStdin.set_process("1");
     }
 
     // Strip cursor-overlay flags (and their values) to expose the subcommand.
@@ -3347,7 +3347,9 @@ pub fn run_recording_cmd(subcommand: &str, args: &[String], socket: Option<&str>
                 Some(d) => {
                     // Expand ~ manually.
                     if d.starts_with('~') {
-                        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+                        let home = cua_driver_core::env_key::EnvKey::Home
+                            .read()
+                            .unwrap_or_else(|| "/tmp".into());
                         d.replacen('~', &home, 1)
                     } else {
                         d.clone()
@@ -5658,7 +5660,9 @@ fn diagnose_tcc_section() -> String {
 
 #[cfg(not(target_os = "windows"))]
 fn diagnose_install_layout_section() -> String {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    let home = cua_driver_core::env_key::EnvKey::Home
+        .read()
+        .unwrap_or_else(|| "/tmp".into());
     let mut lines = vec!["## install layout".to_owned()];
 
     let app_path = "/Applications/ComputerUse.app";
@@ -5715,7 +5719,9 @@ fn diagnose_install_layout_section() -> String {
 
 #[cfg(not(target_os = "windows"))]
 fn diagnose_tcc_db_section() -> String {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    let home = cua_driver_core::env_key::EnvKey::Home
+        .read()
+        .unwrap_or_else(|| "/tmp".into());
     let db = format!("{home}/Library/Application Support/com.apple.TCC/TCC.db");
     let sql = "SELECT service, client, client_type, auth_value, auth_reason, \
                hex(csreq) AS csreq_hex FROM access WHERE client='com.taloshq.computer-use';";
@@ -5756,7 +5762,9 @@ fn diagnose_tcc_db_section() -> String {
 
 #[cfg(not(target_os = "windows"))]
 fn diagnose_config_paths_section() -> String {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    let home = cua_driver_core::env_key::EnvKey::Home
+        .read()
+        .unwrap_or_else(|| "/tmp".into());
     let paths: &[(&str, String)] = &[
         (
             "user data dir",

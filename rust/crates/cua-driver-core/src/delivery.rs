@@ -83,7 +83,11 @@ pub const BRIEF_FOREGROUND_ENV: &str = "CUA_DRIVER_ALLOW_BRIEF_FOREGROUND";
 /// the agent can't change, and a call that passes `delivery_mode:"background"`
 /// explicitly is never escalated ([`DeliveryMode::allows_escalation`]).
 pub fn brief_foreground_allowed() -> bool {
-    brief_foreground_flag(std::env::var(BRIEF_FOREGROUND_ENV).ok().as_deref())
+    brief_foreground_flag(
+        crate::env_key::EnvKey::CuaDriverAllowBriefForeground
+            .read()
+            .as_deref(),
+    )
 }
 
 /// Parse [`BRIEF_FOREGROUND_ENV`]: only `1`, `true`, `yes` or `on`

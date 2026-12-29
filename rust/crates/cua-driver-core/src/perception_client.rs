@@ -1064,9 +1064,9 @@ pub(crate) struct FixturePythonConfig {
 #[cfg(all(test, unix))]
 pub(crate) fn fixture_python_config() -> Result<FixturePythonConfig, String> {
     fixture_python_config_from(
-        std::env::var_os("CUA_TEST_PYTHON"),
-        std::env::var_os("CUA_TEST_PYTHON_READ_ROOTS"),
-        std::env::var_os("CUA_TEST_PYTHON_DYNAMIC_LINKER"),
+        crate::env_key::EnvKey::CuaTestPython.read_os(),
+        crate::env_key::EnvKey::CuaTestPythonReadRoots.read_os(),
+        crate::env_key::EnvKey::CuaTestPythonDynamicLinker.read_os(),
         std::path::Path::new("/nix/store"),
     )
 }

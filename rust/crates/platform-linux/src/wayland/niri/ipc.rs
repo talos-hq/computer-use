@@ -64,7 +64,11 @@ fn attest(
 }
 
 fn socket_path() -> Result<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("NIRI_SOCKET").context("missing NIRI_SOCKET")?);
+    let path = PathBuf::from(
+        cua_driver_core::env_key::EnvKey::NiriSocket
+            .read_os()
+            .context("missing NIRI_SOCKET")?,
+    );
     if !path.is_absolute() {
         bail!("NIRI_SOCKET must be an absolute path");
     }
@@ -122,7 +126,9 @@ pub fn is_session() -> bool {
                 if compositor != crate::desktop::Compositor::Injected
         ),
         RECOGNIZED.get().is_some(),
-        std::env::var_os("NIRI_SOCKET").is_some_and(|socket| !socket.is_empty()),
+        cua_driver_core::env_key::EnvKey::NiriSocket
+            .read_os()
+            .is_some_and(|socket| !socket.is_empty()),
     ) {
         return known;
     }

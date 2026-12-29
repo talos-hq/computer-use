@@ -27,7 +27,7 @@ sysroot=$(soldr cc --target "$arch-linux-gnu.$baseline" -print-sysroot)
 target_strip=$(soldr cc --target "$arch-linux-gnu.$baseline" -print-prog-name=strip)
 export BINDGEN_EXTRA_CLANG_ARGS="--target=$target --sysroot=\"$sysroot\""
 (cd -- "$root/rust" && nice -n 10 soldr build --target "$target.$baseline" \
-    -j 4 --release -p cua-driver --bin computer-use --locked)
+    --release -p cua-driver --bin computer-use --locked)
 mkdir -p -- "$COMPUTER_USE_RELEASE_OUT"
 if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     # GitHub disposes of the hosted runner and its temporary files after this job.

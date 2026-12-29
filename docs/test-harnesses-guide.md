@@ -72,7 +72,7 @@ the runner's required cells, assertions, and evidence checks. Record compositor
 and backend provenance; an X11 run does not establish native Hyprland coverage.
 Environment failures and failed cells remain failures, not permission to skip
 tests or change expected results. In the same desktop, also run
-`cargo test -p cua-driver-e2e --test hyprland_foreground_test -- --ignored --test-threads=1`
+`cargo test -p cua-driver-e2e --test integration hyprland_foreground_test:: -- --ignored --test-threads=1`
 and the same command for `hyprland_native_observation_test`. No automated lane
 runs these foreground-safety and exact-identity rows, so
 `tests/manual-e2e-allowlist.txt` records them as a manual native-Hyprland gate.
@@ -251,7 +251,7 @@ Hermetic protocol, CLI, and schema tests stay in
 `libs/cua-driver/rust/crates/cua-driver/tests/`. A test that needs a desktop,
 built fixtures, installed apps, or platform permissions belongs in
 `cua-driver-e2e`. Most E2E tests are marked `#[ignore]`; the OS runner selects
-them with `cargo test -p cua-driver-e2e --test <suite> -- --ignored`. The
+them with `cargo test -p cua-driver-e2e --test integration <suite>:: -- --ignored`. The
 crate does not depend on the driver, so build `cua-driver` first or set
 `CUA_TEST_DRIVER_BIN`. Its few non-ignored tests are hermetic oracle and
 parser checks that ordinary CI runs with the driver's tests.

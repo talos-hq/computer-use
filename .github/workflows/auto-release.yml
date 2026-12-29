@@ -101,7 +101,6 @@ jobs:
           persist-credentials: false
       - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
-          version: "0.9.54"
           toolchain-file: rust/rust-toolchain.toml
           linker: platform-default
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086
@@ -110,6 +109,7 @@ jobs:
       - run: scripts/release-linux.sh
         env:
           COMPUTER_USE_RELEASE_ARCH: ${{ matrix.arch }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: release-linux-${{ matrix.arch }}
@@ -143,6 +143,7 @@ jobs:
           TARGET: ${{ matrix.arch }}-pc-windows-msvc
           # soldr's encoded cross-linker flags override target flags from Cargo config.
           RUSTFLAGS: -C target-feature=+crt-static
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
         run: |
           soldr build --target "$TARGET" --release --locked -p cua-driver --bin computer-use
           exe="target/$TARGET/release/computer-use.exe"
@@ -187,6 +188,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
           VERSION: ${{ needs.source.outputs.version }}
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
         run: |
           soldr build --target "$TARGET" --release --locked -p cua-driver --bin computer-use
           exe="target/$TARGET/release/computer-use"
@@ -415,7 +417,7 @@ jobs:
       - name: Run Linux unit tests
         working-directory: rust
         timeout-minutes: 20
-        run: soldr cargo test --no-fail-fast --locked -p cua-driver -p platform-linux
+        run: soldr cargo test --no-fail-fast --locked -p cua-driver -p platform-linux -- --quiet
 
   test-windows:
     needs: [source, windows-sign]
@@ -539,9 +541,9 @@ jobs:
       - name: Run macOS unit tests
         working-directory: rust
         run: |
-          soldr cargo test --locked -p platform-macos --lib
+          soldr cargo test --locked -p platform-macos --lib -- --quiet
           soldr cargo test --locked -p cua-driver --bin computer-use \
-            history_runtime::tests::release_history_requires_the_talos_signing_team
+            history_runtime::tests::release_history_requires_the_talos_signing_team -- --quiet
 
   publish:
     needs: [source, test-linux, test-windows, test-macos]

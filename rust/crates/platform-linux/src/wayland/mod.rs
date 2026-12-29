@@ -1625,7 +1625,7 @@ fn kwin_workspace_capture(
 fn desktop_portal_screenshot() -> anyhow::Result<Option<Vec<u8>>> {
     #[cfg(feature = "portal-capture")]
     {
-        return portal_screencast::screenshot_from_shared_stream();
+        portal_screencast::screenshot_from_shared_stream()
     }
     #[cfg(not(feature = "portal-capture"))]
     portal_screenshot::screenshot_via_portal()

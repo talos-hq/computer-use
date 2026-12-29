@@ -44,6 +44,7 @@ pub(crate) fn aimed(window: &Window) {
         call.aims.lock().unwrap().push(window.clone());
     }
 }
+#[allow(dead_code)]
 pub(super) fn captured_target() -> Option<Window> {
     TARGET.with(|t| t.borrow().clone())
 }
@@ -75,7 +76,7 @@ fn validate_target(target: &Window, now: &Window) -> Result<()> {
         "kwin_focus_changed: exact target is no longer active/visible"
     );
     ensure!(
-        same_geometry(target, &now),
+        same_geometry(target, now),
         "kwin_geometry_changed: target moved or changed scale; take a new window state"
     );
     Ok(())

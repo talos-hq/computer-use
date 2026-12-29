@@ -22,8 +22,11 @@ pub(crate) const KEYMAP_FORMAT_TEXT_V1: u32 = 1;
 pub(crate) const KEYMAP_COMPILE_NO_FLAGS: u32 = 0;
 pub(crate) const KEYSYM_NO_FLAGS: u32 = 0;
 pub(crate) const KEYSYM_CASE_INSENSITIVE: u32 = 1;
+#[allow(dead_code)]
 pub(crate) const STATE_MODS_DEPRESSED: u32 = 1;
+#[allow(dead_code)]
 pub(crate) const STATE_MODS_LATCHED: u32 = 2;
+#[allow(dead_code)]
 pub(crate) const STATE_MODS_LOCKED: u32 = 4;
 pub(crate) const STATE_MODS_EFFECTIVE: u32 = 8;
 pub(crate) const STATE_LAYOUT_EFFECTIVE: u32 = 128;
@@ -31,7 +34,9 @@ pub(crate) const MOD_NAME_CTRL: &str = "Control";
 pub(crate) const MOD_NAME_SHIFT: &str = "Shift";
 pub(crate) const MOD_NAME_ALT: &str = "Mod1";
 pub(crate) const MOD_NAME_LOGO: &str = "Mod4";
+#[allow(dead_code)]
 pub(crate) const MOD_NAME_CAPS: &str = "Lock";
+#[allow(dead_code)]
 pub(crate) const MOD_NAME_NUM: &str = "Mod2";
 pub(crate) enum KeyDirection {
     Down = 1,

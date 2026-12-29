@@ -23,6 +23,7 @@ macro_rules! functions {
         $(
             /// # Safety
             /// Same pointer and lifetime requirements as the corresponding Xlib call.
+            #[allow(clippy::too_many_arguments)]
             pub(crate) unsafe fn $name($($arg: $ty),*) -> $ret {
                 // All display-taking callers are gated by open_named_display's
                 // available() checks. Returning zero also makes XInitThreads /

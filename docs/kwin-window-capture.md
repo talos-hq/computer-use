@@ -151,7 +151,7 @@ From `rust/` run:
 CUA_TEST_DRIVER_BIN=/path/to/installed/cua-driver \
 CUA_TEST_REQUIRE_DRIVER_BIN=1 \
 CUA_E2E_UNRESTRICTED_GUI=1 \
-cargo test -p cua-driver-e2e --test kwin_native_capture_test --locked -- \
+cargo test -p cua-driver-e2e --test integration kwin_native_capture_test:: --locked -- \
   --ignored --nocapture --test-threads=1
 ```
 

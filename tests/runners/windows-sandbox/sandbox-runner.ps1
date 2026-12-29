@@ -33,13 +33,20 @@ Log "cua-driver   : $driverExe"
 
 # -- find test binaries -------------------------------------------------------
 # Run the protocol test first, followed by the typed interactive harnesses.
+$binMap = $null
+if (Test-Path "C:\sandbox-output\test-bins.json") {
+    $binMap = Get-Content "C:\sandbox-output\test-bins.json" -Raw | ConvertFrom-Json
+}
+$driverPattern = if ($binMap -and $binMap.driver) { $binMap.driver } else { "integration-*.exe" }
+$e2ePattern    = if ($binMap -and $binMap.e2e)    { $binMap.e2e }    else { "integration-*.exe" }
+
 $testSuites = @(
-    @{ Pattern = "protocol_handshake_test-*.exe"; Label = "protocol_handshake_test" },
-    @{ Pattern = "harness_wpf_test-*.exe";        Label = "harness_wpf_test";        Extra = @("--ignored") },
-    @{ Pattern = "harness_winui3_test-*.exe";     Label = "harness_winui3_test";     Extra = @("--ignored") },
-    @{ Pattern = "harness_web_test-*.exe";        Label = "harness_web_test";        Extra = @("--ignored") },
-    @{ Pattern = "launch_windows_test-*.exe";      Label = "launch_windows_test";      Extra = @("--ignored") },
-    @{ Pattern = "agent_cursor_windows_test-*.exe"; Label = "agent_cursor_windows_test"; Extra = @("--ignored") }
+    @{ Pattern = $driverPattern; Label = "protocol_handshake_test";   Module = "protocol_handshake_test::" },
+    @{ Pattern = $e2ePattern;    Label = "harness_wpf_test";          Module = "harness_wpf_test::";          Extra = @("--ignored") },
+    @{ Pattern = $e2ePattern;    Label = "harness_winui3_test";       Module = "harness_winui3_test::";       Extra = @("--ignored") },
+    @{ Pattern = $e2ePattern;    Label = "harness_web_test";          Module = "harness_web_test::";          Extra = @("--ignored") },
+    @{ Pattern = $e2ePattern;    Label = "launch_windows_test";       Module = "launch_windows_test::";       Extra = @("--ignored") },
+    @{ Pattern = $e2ePattern;    Label = "agent_cursor_windows_test"; Module = "agent_cursor_windows_test::"; Extra = @("--ignored") }
 )
 
 # -- stage harness binaries to %TEMP% (same Zone-3 ShellExecute workaround) --
@@ -97,7 +104,7 @@ foreach ($suite in $testSuites) {
     }
     Log "Running $label : $($testBin.FullName)"
 
-    $testArgs = @("--test-threads=1", "--nocapture")
+    $testArgs = @($suite.Module, "--test-threads=1", "--nocapture")
     if ($suite.ContainsKey("Extra") -and $suite.Extra) {
         $testArgs += $suite.Extra
     }

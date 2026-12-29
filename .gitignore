@@ -8,3 +8,5 @@ result
 result-*
 # Local release archives/staging
 /dist/
+# Local lint fingerprint caches (zccache fp)
+/.cache/

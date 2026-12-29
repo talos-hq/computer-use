@@ -60,7 +60,7 @@ Default tests should be headless and safe for CI:
 
 ```bash
 soldr cargo test -p cua-driver-core
-soldr cargo test -p cua-driver --test protocol_schema_test
+soldr cargo test -p cua-driver --test integration protocol_schema_test::
 ```
 
 GUI and VM-backed tests live in `cua-driver-e2e`, are marked `#[ignore]`, and
@@ -69,8 +69,8 @@ real interactive desktop session:
 
 ```bash
 soldr cargo build -p cua-driver
-soldr cargo test -p cua-driver-e2e --test harness_appkit_test -- --ignored --nocapture
-soldr cargo test -p cua-driver-e2e --test harness_wpf_test -- --ignored --nocapture
+soldr cargo test -p cua-driver-e2e --test integration harness_appkit_test:: -- --ignored --nocapture
+soldr cargo test -p cua-driver-e2e --test integration harness_wpf_test:: -- --ignored --nocapture
 ```
 
 See `crates/cua-driver-e2e/tests/README.md` for the desktop E2E suites and

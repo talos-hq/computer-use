@@ -140,9 +140,9 @@ From `libs/cua-driver/rust`:
 cargo run -p cua-driver-contract --bin cua-contract-gen -- all
 cargo run -p cua-driver-contract --bin cua-contract-gen -- all --check
 cargo test -p cua-driver-contract
-cargo test -p cua-driver-core --test contract_parity
-cargo test -p cua-driver --test schema_consistency_test \
-  portable_desktop_contracts_are_accepted_by_active_backend
+cargo test -p cua-driver-core --test integration contract_parity::
+cargo test -p cua-driver --test integration \
+  schema_consistency_test::portable_desktop_contracts_are_accepted_by_active_backend
 ```
 
 SDK loader tests live in `python/tests/test_uniffi_loader.py` and

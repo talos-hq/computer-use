@@ -66,29 +66,19 @@ try {
     cargo build -p cua-driver
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 
-    Write-Host "`n[BUILD] cargo test --no-run (protocol_handshake_test)..." -ForegroundColor Yellow
-    cargo test -p cua-driver --test protocol_handshake_test --no-run
-    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-run (protocol_handshake_test) failed" }
+    Write-Host "`n[BUILD] cargo test --no-run (cua-driver integration)..." -ForegroundColor Yellow
+    $driverTestJson = cargo test -p cua-driver --test integration --no-run --message-format=json
+    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-run (cua-driver integration) failed" }
+    $driverIntegrationExe = ($driverTestJson | ForEach-Object { $_ | ConvertFrom-Json } |
+        Where-Object { $_.reason -eq "compiler-artifact" -and $_.target.name -eq "integration" -and $_.executable } |
+        Select-Object -Last 1).executable
 
-    Write-Host "`n[BUILD] cargo test --no-run (harness_wpf_test)..." -ForegroundColor Yellow
-    cargo test -p cua-driver-e2e --test harness_wpf_test --no-run
-    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-run (harness_wpf_test) failed" }
-
-    Write-Host "`n[BUILD] cargo test --no-run (harness_winui3_test)..." -ForegroundColor Yellow
-    cargo test -p cua-driver-e2e --test harness_winui3_test --no-run
-    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-run (harness_winui3_test) failed" }
-
-    Write-Host "`n[BUILD] cargo test --no-run (harness_web_test)..." -ForegroundColor Yellow
-    cargo test -p cua-driver-e2e --test harness_web_test --no-run
-    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-run (harness_web_test) failed" }
-
-    Write-Host "`n[BUILD] cargo test --no-run (launch_windows_test)..." -ForegroundColor Yellow
-    cargo test -p cua-driver-e2e --test launch_windows_test --no-run
-    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-run (launch_windows_test) failed" }
-
-    Write-Host "`n[BUILD] cargo test --no-run (agent_cursor_windows_test)..." -ForegroundColor Yellow
-    cargo test -p cua-driver-e2e --test agent_cursor_windows_test --no-run
-    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-run (agent_cursor_windows_test) failed" }
+    Write-Host "`n[BUILD] cargo test --no-run (cua-driver-e2e integration)..." -ForegroundColor Yellow
+    $e2eTestJson = cargo test -p cua-driver-e2e --test integration --no-run --message-format=json
+    if ($LASTEXITCODE -ne 0) { throw "cargo test --no-run (cua-driver-e2e integration) failed" }
+    $e2eIntegrationExe = ($e2eTestJson | ForEach-Object { $_ | ConvertFrom-Json } |
+        Where-Object { $_.reason -eq "compiler-artifact" -and $_.target.name -eq "integration" -and $_.executable } |
+        Select-Object -Last 1).executable
 
 } finally { Pop-Location }
 
@@ -119,16 +109,22 @@ if (Get-Command dotnet -ErrorAction SilentlyContinue) {
     Write-Host "`n[SKIP] dotnet CLI not on PATH - test fixture build skipped, harness tests will degrade." -ForegroundColor Yellow
 }
 
-$protocolBin = Get-ChildItem "$rustRoot\target\debug\deps\protocol_handshake_test-*.exe" |
-          Sort-Object LastWriteTime -Descending | Select-Object -First 1
-if (-not $protocolBin) { throw "protocol_handshake_test-*.exe not found" }
-Write-Host "protocol_handshake_test: $($protocolBin.Name)"
+if (-not $driverIntegrationExe) { throw "cua-driver integration test exe not found" }
+if (-not $e2eIntegrationExe) { throw "cua-driver-e2e integration test exe not found" }
+$driverBinName = Split-Path $driverIntegrationExe -Leaf
+$e2eBinName = Split-Path $e2eIntegrationExe -Leaf
+Write-Host "cua-driver integration     : $driverBinName"
+Write-Host "cua-driver-e2e integration : $e2eBinName"
 
 # -- 2. Prepare shared output folder ------------------------------------------
 $outputDir = "$env:TEMP\cua-sandbox-output"
 New-Item -ItemType Directory -Force $outputDir | Out-Null
 Get-ChildItem $outputDir -ErrorAction SilentlyContinue | Remove-Item -Force -Recurse -ErrorAction SilentlyContinue
 $TestFilter | Out-File "$outputDir\test-filter.txt" -Encoding utf8 -NoNewline
+@{
+    driver = $driverBinName
+    e2e    = $e2eBinName
+} | ConvertTo-Json | Out-File "$outputDir\test-bins.json" -Encoding utf8
 
 # -- 3. Generate .wsb and launch -----------------------------------------------
 $wsbContent = @"

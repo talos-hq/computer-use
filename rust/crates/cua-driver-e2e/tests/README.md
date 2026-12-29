@@ -79,8 +79,8 @@ lifecycle once before behavioral cells run.
 
 ```bash
 cargo build -p cua-driver
-cargo test -p cua-driver-e2e --test harness_appkit_test -- --ignored --nocapture
-cargo test -p cua-driver-e2e --test desktop_scope_macos_test -- --ignored --nocapture
+cargo test -p cua-driver-e2e --test integration harness_appkit_test:: -- --ignored --nocapture
+cargo test -p cua-driver-e2e --test integration desktop_scope_macos_test:: -- --ignored --nocapture
 ```
 
 The canonical Windows E2E entrypoint is

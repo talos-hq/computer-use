@@ -97,7 +97,9 @@ const REVIEW_PUBLIC_KEY_BASE64: &str = env!(
     "review-trust-root requires CUA_DRIVER_REVIEW_EXTENSION_PUBLIC_KEY_BASE64 at build time"
 );
 const PERCEPTION_ID: &str = "cua-perception";
+#[allow(dead_code)]
 const PERCEPTION_RUNTIME_CONTRACT: &str = "metadata/runtime-contract.json";
+#[allow(dead_code)]
 const PERCEPTION_MODEL_MANIFEST_NAME: &str = "model-manifest.json";
 const EXTENSION_LOCK_RETRY_INTERVAL: Duration = Duration::from_millis(50);
 const EXTENSION_LOCK_RETRY_WINDOW: Duration = Duration::from_secs(1);
@@ -164,6 +166,7 @@ struct ExtensionManifest {
     self_test_args: Vec<String>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PerceptionRuntimeContract {
@@ -180,6 +183,7 @@ struct PerceptionRuntimeContract {
     reject_mismatch: bool,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RuntimeBinding {
@@ -1072,6 +1076,7 @@ fn extension_root() -> Result<PathBuf> {
 /// installed-payload verification used by extension lifecycle commands. A lock
 /// held by another command defers resolution, since that command may finish
 /// without changing anything the fingerprint observes.
+#[allow(dead_code)]
 fn perception_client_in(store: &ExtensionStore) -> Result<PerceptionClient, ResolutionDeferred> {
     match perception_worker_config_in(store) {
         Ok(Some(config)) => Ok(PerceptionClient::new(config).unwrap_or_else(|error| {
@@ -1093,15 +1098,18 @@ fn perception_client_in(store: &ExtensionStore) -> Result<PerceptionClient, Reso
 /// Resolver a running Driver consults before every `parse_visual_regions`
 /// request. It fingerprints the installation cheaply and re-runs the full
 /// startup verification only when install, update, or removal changed it.
+#[allow(dead_code)]
 pub(crate) fn perception_client_resolver() -> std::sync::Arc<dyn PerceptionClientResolver> {
     std::sync::Arc::new(InstalledPerceptionResolver { root: None })
 }
 
+#[allow(dead_code)]
 struct InstalledPerceptionResolver {
     /// Fixed extension root for tests; production follows the environment.
     root: Option<PathBuf>,
 }
 
+#[allow(dead_code)]
 impl InstalledPerceptionResolver {
     fn store(&self) -> Result<ExtensionStore> {
         match &self.root {
@@ -1137,6 +1145,7 @@ impl PerceptionClientResolver for InstalledPerceptionResolver {
 /// installed version's manifest and ownership record, or the publisher trust
 /// record. Their metadata and the pointer's contents change with it, so this
 /// never hashes payloads; a changed fingerprint triggers full verification.
+#[allow(dead_code)]
 fn perception_install_fingerprint(store: &ExtensionStore) -> String {
     fn metadata_token(path: &Path) -> String {
         match fs::symlink_metadata(path) {
@@ -1190,6 +1199,7 @@ fn perception_install_fingerprint(store: &ExtensionStore) -> String {
     parts.join("|")
 }
 
+#[allow(dead_code)]
 pub(crate) fn perception_client_for_cli() -> Result<PerceptionClient> {
     match perception_worker_config()? {
         Some(config) => PerceptionClient::new(config).map_err(|error| {
@@ -1199,10 +1209,12 @@ pub(crate) fn perception_client_for_cli() -> Result<PerceptionClient> {
     }
 }
 
+#[allow(dead_code)]
 fn perception_worker_config() -> Result<Option<PerceptionWorkerConfig>> {
     perception_worker_config_in(&ExtensionStore::new(extension_root()?))
 }
 
+#[allow(dead_code)]
 fn perception_worker_config_in(store: &ExtensionStore) -> Result<Option<PerceptionWorkerConfig>> {
     if !store.root.exists() {
         return Ok(None);
@@ -1251,6 +1263,7 @@ fn perception_worker_config_in(store: &ExtensionStore) -> Result<Option<Percepti
     Ok(Some(config))
 }
 
+#[allow(dead_code)]
 fn validate_runtime_contract(
     manifest: &ExtensionManifest,
     contract: &PerceptionRuntimeContract,
@@ -1312,6 +1325,7 @@ fn validate_runtime_contract(
     Ok(())
 }
 
+#[allow(dead_code)]
 fn validate_runtime_binding(
     manifest: &ExtensionManifest,
     relative: &str,
@@ -1333,6 +1347,7 @@ fn validate_runtime_binding(
     Ok(())
 }
 
+#[allow(dead_code)]
 fn unique_model_manifest_path(manifest: &ExtensionManifest) -> Result<&str> {
     let mut candidates = manifest.files.iter().filter(|file| {
         Path::new(&file.path)
@@ -1349,6 +1364,7 @@ fn unique_model_manifest_path(manifest: &ExtensionManifest) -> Result<&str> {
     Ok(&candidate.path)
 }
 
+#[allow(dead_code)]
 fn resolve_owned_file(
     active: &Path,
     manifest: &ExtensionManifest,
@@ -2191,6 +2207,7 @@ impl ExtensionStore {
         Ok(())
     }
 
+    #[allow(dead_code)]
     fn recover_activation_for_startup_locked(&self, root: &Dir, id: &str) -> Result<()> {
         let Some(extension) = open_private_subdirectory_if_present(root, id)? else {
             return Ok(());
@@ -2297,6 +2314,7 @@ impl ExtensionStore {
         Ok(())
     }
 
+    #[allow(dead_code)]
     fn validate_pointer_target_for_startup_locked(
         &self,
         id: &str,
@@ -2745,6 +2763,7 @@ impl ExtensionStore {
         Ok(Some(path))
     }
 
+    #[allow(dead_code)]
     fn active_path_for_startup(&self, id: &str) -> Result<Option<(PathBuf, ExtensionManifest)>> {
         let lock = self.lock(id)?;
         self.recover_activation_for_startup_locked(&lock.root, id)?;
@@ -3365,6 +3384,7 @@ fn verify_installed_version_at(
 /// without rehashing large, non-executed compliance and corresponding-source
 /// files on every daemon start. Lifecycle commands continue to use the full
 /// verifier above.
+#[allow(dead_code)]
 fn verify_installed_version_for_startup_at(
     root: &Dir,
     entry: &RegistryEntry,
@@ -3462,6 +3482,7 @@ fn verify_installed_version_for_startup_at(
     Ok(manifest)
 }
 
+#[allow(dead_code)]
 fn verify_installed_version_for_startup(
     root: &Dir,
     entry: &RegistryEntry,
@@ -4397,6 +4418,7 @@ fn is_contended(cause: &std::io::Error) -> bool {
 }
 
 /// True when `error` came from another command holding an extension lock.
+#[allow(dead_code)]
 fn is_lock_contention(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
         cause

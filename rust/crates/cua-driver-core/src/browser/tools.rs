@@ -4316,21 +4316,27 @@ mod tests {
 
     #[tokio::test]
     async fn existing_profile_requires_runtime_authorization() {
-        let tool = BrowserPrepareTool::new(engine());
-        let result = tool
-            .invoke(json!({
-                "pid": 1,
-                "window_id": 7,
-                "strategy": { "kind": "existing_profile" },
-                "session": "existing-profile-run"
-            }))
-            .await;
-        let structured = structured(&result);
-        assert_eq!(structured["refusal"]["code"], "browser_consent_required");
-        assert_eq!(
-            structured["refusal"]["detail"]["authorization_required"],
-            true
-        );
+        crate::tool::with_test_permission_mode(
+            crate::authorization::PermissionMode::Standard,
+            async {
+                let tool = BrowserPrepareTool::new(engine());
+                let result = tool
+                    .invoke(json!({
+                        "pid": 1,
+                        "window_id": 7,
+                        "strategy": { "kind": "existing_profile" },
+                        "session": "existing-profile-run"
+                    }))
+                    .await;
+                let structured = structured(&result);
+                assert_eq!(structured["refusal"]["code"], "browser_consent_required");
+                assert_eq!(
+                    structured["refusal"]["detail"]["authorization_required"],
+                    true
+                );
+            },
+        )
+        .await;
     }
 
     #[tokio::test]

@@ -60,19 +60,21 @@ pub fn idle_window_from_env(value: Option<&str>) -> Option<Duration> {
     let Some(raw) = value.map(str::trim).filter(|raw| !raw.is_empty()) else {
         return Some(DEFAULT_IDLE_WINDOW);
     };
-    match raw.to_ascii_lowercase().as_str() {
-        "0" | "off" | "false" | "no" => None,
-        "on" | "true" | "yes" => Some(DEFAULT_IDLE_WINDOW),
-        other => match other.parse::<u64>() {
-            Ok(secs) => Some(Duration::from_secs(secs.min(86_400))),
-            Err(_) => {
-                tracing::warn!(
-                    "{KEEP_DISPLAY_AWAKE_ENV}={raw:?} is not a number of seconds or off; \
-                     using the default"
-                );
-                Some(DEFAULT_IDLE_WINDOW)
-            }
-        },
+    if cua_driver_core::env_flag::is_off_value(raw) {
+        return None;
+    }
+    if raw != "1" && cua_driver_core::env_flag::flag_value(raw) {
+        return Some(DEFAULT_IDLE_WINDOW);
+    }
+    match raw.parse::<u64>() {
+        Ok(secs) => Some(Duration::from_secs(secs.min(86_400))),
+        Err(_) => {
+            tracing::warn!(
+                "{KEEP_DISPLAY_AWAKE_ENV}={raw:?} is not a number of seconds or off; \
+                 using the default"
+            );
+            Some(DEFAULT_IDLE_WINDOW)
+        }
     }
 }
 

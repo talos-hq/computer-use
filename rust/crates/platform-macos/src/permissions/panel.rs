@@ -152,11 +152,7 @@ pub fn pump_run_loop_briefly(seconds: f64) {
 fn env_off(key: &str) -> bool {
     std::env::var(key)
         .ok()
-        .map(|v| {
-            let lower = v.to_ascii_lowercase();
-            matches!(lower.as_str(), "0" | "false" | "no" | "off")
-        })
-        .unwrap_or(false)
+        .is_some_and(|v| cua_driver_core::env_flag::is_off_value(&v))
 }
 
 /// The `.app` bundle this executable lives in, if any.

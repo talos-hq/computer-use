@@ -189,11 +189,9 @@ fn probe_version() -> Probe {
     ))
 }
 
-/// Build-time target triple. We don't have a `built` crate dependency, so
-/// we synthesise `<arch>-<os>` which is enough to disambiguate the host
-/// without adding a new transitive dep.
+/// Build-time target tag (`<arch>-<os>`) sourced from typed [`TargetTriple`].
 fn build_target_triple() -> String {
-    format!("{}-{}", std::env::consts::ARCH, std::env::consts::OS)
+    cua_driver_core::target_triple::current_host_tag()
 }
 
 /// Probe: where the binary lives on disk. Resolves symlinks (e.g. the
@@ -279,8 +277,10 @@ fn probe_telemetry(status: &crate::telemetry::TelemetryStatus) -> Probe {
 
 /// `$HOME` on Unix, `%USERPROFILE%` on Windows.
 fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
+    use cua_driver_core::env_key::EnvKey;
+    EnvKey::Home
+        .read_os()
+        .or_else(|| EnvKey::Userprofile.read_os())
         .map(PathBuf::from)
 }
 
@@ -432,9 +432,11 @@ fn append_platform_probes(report: &mut Report) {
     // Display server probe. Order matters: Wayland wins when both are set
     // (XWayland leaves DISPLAY pointing at the X server XWayland exposes,
     // but the actual session is still Wayland).
-    let display = std::env::var("DISPLAY").ok().filter(|v| !v.is_empty());
-    let wayland = std::env::var("WAYLAND_DISPLAY")
-        .ok()
+    let display = cua_driver_core::env_key::EnvKey::Display
+        .read()
+        .filter(|v| !v.is_empty());
+    let wayland = cua_driver_core::env_key::EnvKey::WaylandDisplay
+        .read()
         .filter(|v| !v.is_empty());
     match (display.as_deref(), wayland.as_deref()) {
         (None, None) => report.push(
@@ -541,7 +543,9 @@ fn append_platform_probes(report: &mut Report) {
     // The legacy cleanup behavior — preserved as opportunistic probes so
     // existing users on stale installs still get the cleanup, but the
     // output is now structured.
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+    let home = cua_driver_core::env_key::EnvKey::Home
+        .read()
+        .unwrap_or_else(|| "/tmp".into());
     let legacy_plist = PathBuf::from(format!(
         "{home}/Library/LaunchAgents/com.trycua.cua_driver_updater.plist"
     ));
@@ -831,7 +835,7 @@ mod tests {
     fn telemetry_status() -> crate::telemetry::TelemetryStatus {
         crate::telemetry::TelemetryStatus {
             enabled: false,
-            source: "test",
+            source: crate::telemetry::TelemetrySource::Default,
             installation_id_present: false,
             installation_id: None,
             registration_recorded: false,

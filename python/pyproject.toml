@@ -61,3 +61,17 @@ pure-python = false
 
 [tool.hatch.build.targets.wheel.hooks.custom]
 path = "hatch_build.py"
+
+[tool.basedpyright]
+pythonVersion = "3.10"
+typeCheckingMode = "standard"
+include = ["src/cua_driver/_daemon.py", "src/cua_driver/wrapper.py"]
+exclude = [
+    "**/__pycache__",
+    "src/cua_driver/_native.py",
+    "src/cua_driver/_native_contract.py",
+    "tests",
+    "dist",
+    "build",
+]
+

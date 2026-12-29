@@ -151,18 +151,20 @@ fn local_skill_dir() -> Result<PathBuf> {
 /// `<HomeDir>` resolved from the same env override `serve.rs` uses,
 /// falling back to platform conventions.
 fn home_dir() -> Result<PathBuf> {
-    if let Ok(h) = std::env::var("CUA_DRIVER_RS_HOME") {
+    use cua_driver_core::env_key::EnvKey;
+    if let Some(h) = EnvKey::CuaDriverRsHome.read() {
         return Ok(PathBuf::from(h));
     }
     #[cfg(windows)]
     {
-        let userprofile =
-            std::env::var("USERPROFILE").map_err(|_| anyhow!("USERPROFILE not set"))?;
+        let userprofile = EnvKey::Userprofile
+            .read()
+            .ok_or_else(|| anyhow!("USERPROFILE not set"))?;
         Ok(PathBuf::from(userprofile).join(crate::bundle::user_home_subdirectory()))
     }
     #[cfg(not(windows))]
     {
-        let home = std::env::var("HOME").map_err(|_| anyhow!("HOME not set"))?;
+        let home = EnvKey::Home.read().ok_or_else(|| anyhow!("HOME not set"))?;
         Ok(PathBuf::from(home).join(crate::bundle::user_home_subdirectory()))
     }
 }
@@ -171,13 +173,14 @@ fn home_dir() -> Result<PathBuf> {
 /// `None` when CUA_DRIVER_RS_HOME is set (the env var overrides both
 /// the new and legacy defaults — caller is on their own).
 fn legacy_home_dir() -> Option<PathBuf> {
-    if std::env::var("CUA_DRIVER_RS_HOME").is_ok() || crate::bundle::is_local_installation() {
+    use cua_driver_core::env_key::EnvKey;
+    if EnvKey::CuaDriverRsHome.is_set() || crate::bundle::is_local_installation() {
         return None;
     }
     #[cfg(windows)]
-    let base = std::env::var("USERPROFILE").ok()?;
+    let base = EnvKey::Userprofile.read()?;
     #[cfg(not(windows))]
-    let base = std::env::var("HOME").ok()?;
+    let base = EnvKey::Home.read()?;
     let p = PathBuf::from(base).join(LEGACY_HOME_SUBDIRECTORY);
     if p.exists() {
         Some(p)
@@ -307,7 +310,9 @@ const AGENTS: &[Agent] = &[
 
 fn hermes_skills_dir_from_env() -> Result<PathBuf> {
     resolve_hermes_skills_dir(
-        std::env::var("HERMES_HOME").ok().as_deref(),
+        cua_driver_core::env_key::EnvKey::HermesHome
+            .read()
+            .as_deref(),
         default_hermes_home,
     )
 }
@@ -325,7 +330,7 @@ fn resolve_hermes_skills_dir(
 
 #[cfg(not(windows))]
 fn default_hermes_home() -> Result<PathBuf> {
-    unix_hermes_home(std::env::var("HOME").ok().as_deref())
+    unix_hermes_home(cua_driver_core::env_key::EnvKey::Home.read().as_deref())
 }
 
 #[cfg(any(not(windows), test))]
@@ -339,9 +344,10 @@ fn unix_hermes_home(home: Option<&str>) -> Result<PathBuf> {
 
 #[cfg(windows)]
 fn default_hermes_home() -> Result<PathBuf> {
+    use cua_driver_core::env_key::EnvKey;
     windows_hermes_home(
-        std::env::var("LOCALAPPDATA").ok().as_deref(),
-        std::env::var("USERPROFILE").ok().as_deref(),
+        EnvKey::Localappdata.read().as_deref(),
+        EnvKey::Userprofile.read().as_deref(),
     )
 }
 
@@ -362,33 +368,40 @@ fn windows_hermes_home(local_appdata: Option<&str>, userprofile: Option<&str>) -
 
 impl Agent {
     fn parent_path(&self) -> Result<PathBuf> {
+        use cua_driver_core::env_key::EnvKey;
         match self.parent {
             AgentParent::Home(seg) => {
                 #[cfg(windows)]
-                let base =
-                    std::env::var("USERPROFILE").map_err(|_| anyhow!("USERPROFILE not set"))?;
+                let base = EnvKey::Userprofile
+                    .read()
+                    .ok_or_else(|| anyhow!("USERPROFILE not set"))?;
                 #[cfg(not(windows))]
-                let base = std::env::var("HOME").map_err(|_| anyhow!("HOME not set"))?;
+                let base = EnvKey::Home.read().ok_or_else(|| anyhow!("HOME not set"))?;
                 Ok(PathBuf::from(base).join(seg.replace('/', std::path::MAIN_SEPARATOR_STR)))
             }
             AgentParent::Hermes => hermes_skills_dir_from_env(),
             AgentParent::AppData(seg) => {
                 #[cfg(windows)]
-                let base = std::env::var("APPDATA").map_err(|_| anyhow!("APPDATA not set"))?;
+                let base = EnvKey::Appdata
+                    .read()
+                    .ok_or_else(|| anyhow!("APPDATA not set"))?;
                 #[cfg(not(windows))]
-                let base = std::env::var("HOME").map_err(|_| anyhow!("HOME not set"))?;
+                let base = EnvKey::Home.read().ok_or_else(|| anyhow!("HOME not set"))?;
                 Ok(PathBuf::from(base).join(seg.replace('/', std::path::MAIN_SEPARATOR_STR)))
             }
         }
     }
     fn install_marker_path(&self) -> Result<Option<PathBuf>> {
+        use cua_driver_core::env_key::EnvKey;
         let Some(marker) = self.install_marker else {
             return Ok(None);
         };
         #[cfg(windows)]
-        let base = std::env::var("USERPROFILE").map_err(|_| anyhow!("USERPROFILE not set"))?;
+        let base = EnvKey::Userprofile
+            .read()
+            .ok_or_else(|| anyhow!("USERPROFILE not set"))?;
         #[cfg(not(windows))]
-        let base = std::env::var("HOME").map_err(|_| anyhow!("HOME not set"))?;
+        let base = EnvKey::Home.read().ok_or_else(|| anyhow!("HOME not set"))?;
         Ok(Some(PathBuf::from(base).join(marker)))
     }
 }

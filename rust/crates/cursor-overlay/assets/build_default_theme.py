@@ -22,7 +22,7 @@ import argparse
 import json
 import math
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, NotRequired, Sequence, TypedDict
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 CANVAS = 128
@@ -35,7 +35,149 @@ Point = tuple[float, float]
 PathPoint = tuple[Point, Point, Point]
 
 
-def static(value: Any) -> dict[str, Any]:
+class StaticProp(TypedDict):
+    a: int
+    k: Any
+
+
+class BezierHandle(TypedDict):
+    x: list[float]
+    y: list[float]
+
+
+class Keyframe(TypedDict):
+    t: int
+    s: list[float]
+    e: NotRequired[list[float]]
+    i: NotRequired[BezierHandle]
+    o: NotRequired[BezierHandle]
+
+
+class AnimatedProp(TypedDict):
+    a: int
+    k: list[Keyframe]
+
+
+LottieProp = StaticProp | AnimatedProp
+
+
+class PathVertices(TypedDict):
+    i: list[list[float]]
+    o: list[list[float]]
+    v: list[list[float]]
+    c: bool
+
+
+class PathShape(TypedDict):
+    ty: str
+    nm: str
+    ks: StaticProp
+
+
+class EllipseShape(TypedDict):
+    ty: str
+    nm: str
+    p: StaticProp
+    s: StaticProp
+    d: int
+
+
+class RectShape(TypedDict):
+    ty: str
+    nm: str
+    p: StaticProp
+    s: StaticProp
+    r: StaticProp
+    d: int
+
+
+class StrokeShape(TypedDict):
+    ty: str
+    c: StaticProp
+    o: StaticProp
+    w: StaticProp
+    lc: int
+    lj: int
+    ml: int
+
+
+class FillShape(TypedDict):
+    ty: str
+    c: StaticProp
+    o: StaticProp
+    r: int
+
+
+class ShapeTransform(TypedDict):
+    ty: str
+    p: StaticProp
+    a: StaticProp
+    s: StaticProp
+    r: StaticProp
+    o: StaticProp
+    sk: StaticProp
+    sa: StaticProp
+
+
+ShapeItem = PathShape | EllipseShape | RectShape | StrokeShape | FillShape | ShapeTransform
+
+
+class LayerTransform(TypedDict):
+    o: LottieProp
+    r: LottieProp
+    p: LottieProp
+    a: StaticProp
+    s: LottieProp
+
+
+class ShapeLayer(TypedDict):
+    ddd: int
+    ind: int
+    ty: int
+    nm: str
+    sr: int
+    ks: LayerTransform
+    ao: int
+    shapes: list[ShapeItem]
+    ip: int
+    op: int
+    st: int
+    bm: int
+
+
+class LottieAnimation(TypedDict):
+    v: str
+    fr: int
+    ip: int
+    op: int
+    w: int
+    h: int
+    nm: str
+    ddd: int
+    assets: list[Any]
+    layers: list[ShapeLayer]
+    markers: list[Any]
+
+
+class ActionManifestEntry(TypedDict):
+    animation: str
+    still_frame: int
+
+
+class SemanticManifest(TypedDict):
+    schema: str
+    id: str
+    name: str
+    version: str
+    author: str
+    license: str
+    compatibility: dict[str, str | int]
+    canvas: dict[str, int]
+    hotspot: dict[str, float]
+    actions: dict[str, ActionManifestEntry]
+
+
+def static(value: Any) -> StaticProp:
     return {"a": 0, "k": value}
 
 
@@ -49,10 +191,10 @@ def animated(
     values: Sequence[tuple[int, Any]],
     *,
     linear: bool = False,
-) -> dict[str, Any]:
-    frames: list[dict[str, Any]] = []
+) -> AnimatedProp:
+    frames: list[Keyframe] = []
     for index, (frame, value) in enumerate(values):
-        item: dict[str, Any] = {"t": frame, "s": _value(value)}
+        item: Keyframe = {"t": frame, "s": _value(value)}
         if index + 1 < len(values):
             item["e"] = _value(values[index + 1][1])
             if linear:
@@ -70,7 +212,7 @@ def path_shape(
     *,
     closed: bool = False,
     name: str = "Path",
-) -> dict[str, Any]:
+) -> PathShape:
     return {
         "ty": "sh",
         "nm": name,
@@ -86,7 +228,7 @@ def path_shape(
     }
 
 
-def points(coordinates: Sequence[Point], *, closed: bool = False, name: str = "Path") -> dict[str, Any]:
+def points(coordinates: Sequence[Point], *, closed: bool = False, name: str = "Path") -> PathShape:
     return path_shape(
         [((x, y), (0, 0), (0, 0)) for x, y in coordinates],
         closed=closed,
@@ -94,7 +236,7 @@ def points(coordinates: Sequence[Point], *, closed: bool = False, name: str = "P
     )
 
 
-def ellipse(x: float, y: float, width: float, height: float, *, name: str) -> dict[str, Any]:
+def ellipse(x: float, y: float, width: float, height: float, *, name: str) -> EllipseShape:
     return {
         "ty": "el",
         "nm": name,
@@ -112,7 +254,7 @@ def rectangle(
     *,
     roundness: float = 0,
     name: str,
-) -> dict[str, Any]:
+) -> RectShape:
     return {
         "ty": "rc",
         "nm": name,
@@ -123,7 +265,7 @@ def rectangle(
     }
 
 
-def stroke(color: list[float], width: float, opacity: float = 100) -> dict[str, Any]:
+def stroke(color: Sequence[float], width: float, opacity: float = 100) -> StrokeShape:
     return {
         "ty": "st",
         "c": static(color),
@@ -135,11 +277,11 @@ def stroke(color: list[float], width: float, opacity: float = 100) -> dict[str, 
     }
 
 
-def fill(color: list[float], opacity: float = 100) -> dict[str, Any]:
+def fill(color: Sequence[float], opacity: float = 100) -> FillShape:
     return {"ty": "fl", "c": static(color), "o": static(opacity), "r": 1}
 
 
-def shape_transform() -> dict[str, Any]:
+def shape_transform() -> ShapeTransform:
     return {
         "ty": "tr",
         "p": static([0, 0]),
@@ -154,11 +296,11 @@ def shape_transform() -> dict[str, Any]:
 
 def layer_transform(
     *,
-    position: dict[str, Any] | None = None,
-    scale: dict[str, Any] | None = None,
-    rotation: dict[str, Any] | None = None,
-    opacity: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+    position: LottieProp | None = None,
+    scale: LottieProp | None = None,
+    rotation: LottieProp | None = None,
+    opacity: LottieProp | None = None,
+) -> LayerTransform:
     return {
         "o": opacity or static(100),
         "r": rotation or static(0),
@@ -171,14 +313,14 @@ def layer_transform(
 def shape_layer(
     index: int,
     name: str,
-    shapes: Sequence[dict[str, Any]],
+    shapes: Sequence[ShapeItem],
     frames: int,
     *,
-    position: dict[str, Any] | None = None,
-    scale: dict[str, Any] | None = None,
-    rotation: dict[str, Any] | None = None,
-    opacity: dict[str, Any] | None = None,
-) -> dict[str, Any]:
+    position: LottieProp | None = None,
+    scale: LottieProp | None = None,
+    rotation: LottieProp | None = None,
+    opacity: LottieProp | None = None,
+) -> ShapeLayer:
     return {
         "ddd": 0,
         "ind": index,
@@ -248,10 +390,10 @@ CURSOR_PATH = path_shape(
 def cursor_layers(
     frames: int,
     *,
-    position: dict[str, Any] | None = None,
-    scale: dict[str, Any] | None = None,
-) -> list[dict[str, Any]]:
-    layers: list[dict[str, Any]] = []
+    position: LottieProp | None = None,
+    scale: LottieProp | None = None,
+) -> list[ShapeLayer]:
+    layers: list[ShapeLayer] = []
     index = 1
     for width, opacity in [
         (44, 2.0),
@@ -290,16 +432,16 @@ def cursor_layers(
 def cue_layers(
     start_index: int,
     name: str,
-    geometry: Sequence[dict[str, Any]],
+    geometry: Sequence[ShapeItem],
     frames: int,
     *,
     width: float = 4,
-    position: dict[str, Any] | None = None,
-    scale: dict[str, Any] | None = None,
-    rotation: dict[str, Any] | None = None,
-    opacity: dict[str, Any] | None = None,
-) -> list[dict[str, Any]]:
-    layers: list[dict[str, Any]] = []
+    position: LottieProp | None = None,
+    scale: LottieProp | None = None,
+    rotation: LottieProp | None = None,
+    opacity: LottieProp | None = None,
+) -> list[ShapeLayer]:
+    layers: list[ShapeLayer] = []
     index = start_index
     for expansion, glow_opacity in [(13, 2.4), (9, 3.1), (6, 4.0), (3, 5.2)]:
         layers.append(
@@ -343,7 +485,7 @@ def cue_layers(
     return layers
 
 
-def lottie(name: str, frames: int, layers: Sequence[dict[str, Any]]) -> dict[str, Any]:
+def lottie(name: str, frames: int, layers: Sequence[ShapeLayer]) -> LottieAnimation:
     return {
         "v": "5.12.2",
         "fr": FPS,
@@ -359,11 +501,11 @@ def lottie(name: str, frames: int, layers: Sequence[dict[str, Any]]) -> dict[str
     }
 
 
-def action_idle() -> dict[str, Any]:
+def action_idle() -> LottieAnimation:
     return lottie("action_idle", 1, cursor_layers(1))
 
 
-def action_observe() -> dict[str, Any]:
+def action_observe() -> LottieAnimation:
     frames = 48
     geometry = [
         path_shape(
@@ -393,7 +535,7 @@ def action_observe() -> dict[str, Any]:
     return lottie("action_observe", frames, [*cursor_layers(frames), *cue])
 
 
-def action_click() -> dict[str, Any]:
+def action_click() -> LottieAnimation:
     frames = 20
     geometry = [
         points([(35, 20), (34, 11)], name="Click upper"),
@@ -419,7 +561,7 @@ def action_click() -> dict[str, Any]:
     )
 
 
-def action_drag() -> dict[str, Any]:
+def action_drag() -> LottieAnimation:
     frames = 48
     movement = animated(
         [(0, [64, 64]), (8, [64, 64]), (30, [71, 67]), (40, [71, 67]), (48, [64, 64])]
@@ -443,7 +585,7 @@ def action_drag() -> dict[str, Any]:
     )
 
 
-def action_scroll() -> dict[str, Any]:
+def action_scroll() -> LottieAnimation:
     frames = 48
     geometry = [
         points([(23, 31), (31, 22), (39, 31)], name="Scroll up"),
@@ -460,7 +602,7 @@ def action_scroll() -> dict[str, Any]:
     return lottie("action_scroll", frames, [*cursor_layers(frames), *cue])
 
 
-def action_text() -> dict[str, Any]:
+def action_text() -> LottieAnimation:
     frames = 48
     geometry = [
         points([(31, 22), (31, 58)], name="Text stem"),
@@ -481,7 +623,7 @@ def action_text() -> dict[str, Any]:
     return lottie("action_text", frames, [*cursor_layers(frames), *cue])
 
 
-def action_key() -> dict[str, Any]:
+def action_key() -> LottieAnimation:
     frames = 48
     geometry = [
         rectangle(28, 39, 28, 28, roundness=6, name="Key cap"),
@@ -502,7 +644,7 @@ def action_key() -> dict[str, Any]:
     return lottie("action_key", frames, [*cursor_layers(frames), *cue])
 
 
-def action_navigate() -> dict[str, Any]:
+def action_navigate() -> LottieAnimation:
     frames = 48
     geometry = [
         points([(15, 29), (25, 40), (15, 51)], name="Navigate first"),
@@ -519,7 +661,7 @@ def action_navigate() -> dict[str, Any]:
     return lottie("action_navigate", frames, [*cursor_layers(frames), *cue])
 
 
-def action_app() -> dict[str, Any]:
+def action_app() -> LottieAnimation:
     frames = 48
     geometry = [
         rectangle(x, y, 10, 10, roundness=2, name=f"App {x} {y}")
@@ -538,7 +680,7 @@ def action_app() -> dict[str, Any]:
     return lottie("action_app", frames, [*cursor_layers(frames), *cue])
 
 
-def action_transfer() -> dict[str, Any]:
+def action_transfer() -> LottieAnimation:
     frames = 48
     geometry = [
         points([(22, 50), (22, 20), (14, 28), (22, 20), (30, 28)], name="Transfer up"),
@@ -555,7 +697,7 @@ def action_transfer() -> dict[str, Any]:
     return lottie("action_transfer", frames, [*cursor_layers(frames), *cue])
 
 
-def action_record() -> dict[str, Any]:
+def action_record() -> LottieAnimation:
     frames = 48
     ring = cue_layers(
         20,
@@ -581,7 +723,7 @@ def action_record() -> dict[str, Any]:
     return lottie("action_record", frames, [*cursor_layers(frames), *ring, *dot])
 
 
-def action_system() -> dict[str, Any]:
+def action_system() -> LottieAnimation:
     frames = 48
     geometry = [
         ellipse(29, 39, 24, 24, name="System outer"),
@@ -615,7 +757,7 @@ def action_system() -> dict[str, Any]:
     return lottie("action_system", frames, [*cursor_layers(frames), *cue])
 
 
-def all_animations() -> dict[str, dict[str, Any]]:
+def all_animations() -> dict[str, LottieAnimation]:
     return {
         "action_idle": action_idle(),
         "action_observe": action_observe(),
@@ -632,8 +774,8 @@ def all_animations() -> dict[str, dict[str, Any]]:
     }
 
 
-def semantic_manifest() -> dict[str, Any]:
-    actions = {
+def semantic_manifest() -> SemanticManifest:
+    actions: dict[str, ActionManifestEntry] = {
         name: {"animation": f"action_{name}", "still_frame": 0 if name == "idle" else 8}
         for name in [
             "idle",

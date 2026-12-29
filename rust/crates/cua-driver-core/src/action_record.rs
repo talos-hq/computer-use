@@ -611,37 +611,98 @@ impl ActionExecutionRecord {
     /// Keeping this constructor here prevents serde derives from accidentally
     /// turning the rich record into a protocol surface.
     pub fn debug_json(&self) -> serde_json::Value {
-        serde_json::json!({
-            "effect": effect_name(self.effect),
-            "transport": transport_name(self.transport),
-            "route": route_name(self.transport.route()),
-            "requested_delivery": requested_delivery_name(self.requested_delivery),
-            "actual_delivery": self.actual_delivery.map(actual_delivery_name),
-            "delivered_count": self.delivered_count,
-            "attempts": self.attempts.iter().map(|attempt| serde_json::json!({
-                "transport": transport_name(attempt.transport),
-                "delivery": actual_delivery_name(attempt.delivery),
-                "detail": attempt.detail,
-            })).collect::<Vec<_>>(),
-            "fallbacks": self.fallbacks.iter().map(|fallback| serde_json::json!({
-                "from": transport_name(fallback.from),
-                "to": transport_name(fallback.to),
-                "reason": fallback.reason,
-            })).collect::<Vec<_>>(),
-            "evidence": self.evidence.iter().map(|evidence| serde_json::json!({
-                "kind": evidence_kind_name(evidence.kind),
-                "detail": evidence.detail,
-            })).collect::<Vec<_>>(),
-            "escalation": self.escalation.as_ref().map(|escalation| serde_json::json!({
-                "kind": escalation_kind_name(escalation.kind),
-                "detail": escalation.detail,
-            })),
-            "detail": self.detail,
-            "refusal": self.refusal.as_ref().map(|refusal| serde_json::json!({
-                "code": refusal.code,
-                "hint": refusal.hint,
-            })),
-        })
+        #[derive(serde::Serialize)]
+        struct AttemptView<'a> {
+            transport: &'static str,
+            delivery: &'static str,
+            detail: &'a Option<String>,
+        }
+
+        #[derive(serde::Serialize)]
+        struct FallbackView<'a> {
+            from: &'static str,
+            to: &'static str,
+            reason: &'a str,
+        }
+
+        #[derive(serde::Serialize)]
+        struct EvidenceView<'a> {
+            kind: &'static str,
+            detail: &'a str,
+        }
+
+        #[derive(serde::Serialize)]
+        struct EscalationView<'a> {
+            kind: &'static str,
+            detail: &'a Option<String>,
+        }
+
+        #[derive(serde::Serialize)]
+        struct RefusalView<'a> {
+            code: &'a str,
+            hint: &'a Option<String>,
+        }
+
+        #[derive(serde::Serialize)]
+        struct DebugView<'a> {
+            effect: &'static str,
+            transport: &'static str,
+            route: &'static str,
+            requested_delivery: &'static str,
+            actual_delivery: Option<&'static str>,
+            delivered_count: Option<u32>,
+            attempts: Vec<AttemptView<'a>>,
+            fallbacks: Vec<FallbackView<'a>>,
+            evidence: Vec<EvidenceView<'a>>,
+            escalation: Option<EscalationView<'a>>,
+            detail: &'a Option<String>,
+            refusal: Option<RefusalView<'a>>,
+        }
+
+        let view = DebugView {
+            effect: effect_name(self.effect),
+            transport: transport_name(self.transport),
+            route: route_name(self.transport.route()),
+            requested_delivery: requested_delivery_name(self.requested_delivery),
+            actual_delivery: self.actual_delivery.map(actual_delivery_name),
+            delivered_count: self.delivered_count,
+            attempts: self
+                .attempts
+                .iter()
+                .map(|attempt| AttemptView {
+                    transport: transport_name(attempt.transport),
+                    delivery: actual_delivery_name(attempt.delivery),
+                    detail: &attempt.detail,
+                })
+                .collect(),
+            fallbacks: self
+                .fallbacks
+                .iter()
+                .map(|fallback| FallbackView {
+                    from: transport_name(fallback.from),
+                    to: transport_name(fallback.to),
+                    reason: &fallback.reason,
+                })
+                .collect(),
+            evidence: self
+                .evidence
+                .iter()
+                .map(|evidence| EvidenceView {
+                    kind: evidence_kind_name(evidence.kind),
+                    detail: &evidence.detail,
+                })
+                .collect(),
+            escalation: self.escalation.as_ref().map(|escalation| EscalationView {
+                kind: escalation_kind_name(escalation.kind),
+                detail: &escalation.detail,
+            }),
+            detail: &self.detail,
+            refusal: self.refusal.as_ref().map(|refusal| RefusalView {
+                code: &refusal.code,
+                hint: &refusal.hint,
+            }),
+        };
+        serde_json::to_value(view).expect("ActionRecord debug view serializes")
     }
 }
 

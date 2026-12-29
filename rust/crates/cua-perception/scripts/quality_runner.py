@@ -20,9 +20,45 @@ import threading
 import time
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Mapping, Sequence, TypedDict
+
+_SCRIPTS_DIR = Path(__file__).resolve().parents[4] / "scripts"
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+import _env
+from _env import EnvKey
 
 import measure_quality
+
+
+class DirectoryBinding(TypedDict):
+    source: Path
+    root: Path
+    relative_path: str
+
+
+class ArtifactBinding(TypedDict):
+    role: str
+    id: str
+    source: Path
+    sha256: str
+    root: Path
+    relative_path: str
+
+
+class EmittedArtifact(TypedDict):
+    role: str
+    id: str
+    path: str
+    sha256: str
+
+
+class LoadedConfig(TypedDict):
+    identity: measure_quality.EngineIdentity
+    artifacts: list[ArtifactBinding]
+    package_artifact_id: str
+    installed_artifact_ids: list[str]
+    execution: dict[str, Any]
 
 
 MAX_FRAME_BYTES = 16 * 1024 * 1024
@@ -101,7 +137,7 @@ def _directory(root: Path, value: Any, where: str) -> Path:
     return path
 
 
-def _directory_binding(root: Path, value: Any, where: str) -> dict[str, Any]:
+def _directory_binding(root: Path, value: Any, where: str) -> DirectoryBinding:
     return {
         "source": _directory(root, value, where),
         "root": root,
@@ -109,7 +145,7 @@ def _directory_binding(root: Path, value: Any, where: str) -> dict[str, Any]:
     }
 
 
-def _verify_bound_directory(binding: dict[str, Any], where: str) -> Path:
+def _verify_bound_directory(binding: DirectoryBinding, where: str) -> Path:
     try:
         current = _directory(binding["root"], binding["relative_path"], where)
     except (OSError, RunnerError) as error:
@@ -119,7 +155,7 @@ def _verify_bound_directory(binding: dict[str, Any], where: str) -> Path:
     return current
 
 
-def _load_config(path: Path, engine: str) -> dict[str, Any]:
+def _load_config(path: Path, engine: str) -> LoadedConfig:
     try:
         raw, _ = measure_quality.read_json(path)
     except Exception as error:
@@ -137,7 +173,7 @@ def _load_config(path: Path, engine: str) -> dict[str, Any]:
     if not isinstance(artifacts, list) or not artifacts:
         raise RunnerError("config.bindings.artifacts must be a non-empty array")
     root = path.parent.resolve()
-    checked: list[dict[str, Any]] = []
+    checked: list[ArtifactBinding] = []
     seen: set[str] = set()
     for index, raw_artifact in enumerate(artifacts):
         where = f"config.bindings.artifacts[{index}]"
@@ -192,7 +228,7 @@ def _load_config(path: Path, engine: str) -> dict[str, Any]:
 def _artifact_reference(
     value: Any,
     where: str,
-    artifacts: dict[str, dict[str, Any]],
+    artifacts: dict[str, ArtifactBinding],
     expected_role: str | None = None,
 ) -> Path:
     artifact_id = _string(value, where)
@@ -206,9 +242,9 @@ def _artifact_reference(
 def _artifact_binding(
     value: Any,
     where: str,
-    artifacts: dict[str, dict[str, Any]],
+    artifacts: dict[str, ArtifactBinding],
     expected_role: str | None = None,
-) -> dict[str, Any]:
+) -> ArtifactBinding:
     artifact_id = _string(value, where)
     if artifact_id not in artifacts:
         raise RunnerError(f"{where} identifies no bound artifact")
@@ -218,7 +254,7 @@ def _artifact_binding(
     return artifact
 
 
-def _verify_bound_artifacts(artifacts: list[dict[str, Any]], where: str) -> None:
+def _verify_bound_artifacts(artifacts: list[ArtifactBinding], where: str) -> None:
     for artifact in artifacts:
         artifact_where = f"{where} artifact {artifact['id']}"
         try:
@@ -243,14 +279,14 @@ def _require_manifest_binding(
     manifest_root: Path,
     value: Any,
     where: str,
-    artifact: dict[str, Any],
+    artifact: ArtifactBinding,
 ) -> None:
     manifest_path, manifest_sha256 = _manifest_artifact(manifest_root, value, where)
     if manifest_path != artifact["source"] or manifest_sha256 != artifact["sha256"]:
         raise RunnerError(f"{where} does not match its configured bound artifact")
 
 
-def _validate_conversion_record(path: Path, source: dict[str, Any], output: dict[str, Any]) -> None:
+def _validate_conversion_record(path: Path, source: ArtifactBinding, output: ArtifactBinding) -> None:
     try:
         value, _ = measure_quality.read_json(path)
         record = _closed(value, ("input", "expected_output"), ("schema_version", "status", "command", "parameters", "toolchain", "patches", "limitations"), "conversion metadata")
@@ -266,7 +302,7 @@ def _validate_execution(
     value: Any,
     engine: str,
     root: Path,
-    artifacts: dict[str, dict[str, Any]],
+    artifacts: dict[str, ArtifactBinding],
     package_artifact_id: str,
 ) -> dict[str, Any]:
     if engine == "rust":
@@ -393,11 +429,11 @@ def _validate_execution(
     }
 
 
-def _copy_bindings(config: dict[str, Any], output: Path, engine: str) -> list[dict[str, str]]:
+def _copy_bindings(config: LoadedConfig, output: Path, engine: str) -> list[EmittedArtifact]:
     root = output.parent.resolve()
     directory = root / f"{output.stem}.artifacts" / engine
     directory.mkdir(parents=True, exist_ok=True)
-    emitted: list[dict[str, str]] = []
+    emitted: list[EmittedArtifact] = []
     for index, item in enumerate(config["artifacts"]):
         suffix = item["source"].suffix
         destination = directory / f"{index:03d}-{item['id']}{suffix}"
@@ -425,7 +461,7 @@ def _copy_bindings(config: dict[str, Any], output: Path, engine: str) -> list[di
     return emitted
 
 
-def _request(image: dict[str, Any], image_path: Path, request_id: str) -> dict[str, Any]:
+def _request(image: Mapping[str, Any], image_path: Path, request_id: str) -> dict[str, Any]:
     data = image_path.read_bytes()
     return {
         "protocol": PROTOCOL,
@@ -444,7 +480,7 @@ def _request(image: dict[str, Any], image_path: Path, request_id: str) -> dict[s
     }
 
 
-def _validate_closed_corpus(manifest_path: Path, corpus: list[dict[str, Any]]) -> None:
+def _validate_closed_corpus(manifest_path: Path, corpus: Sequence[Mapping[str, Any]]) -> None:
     root = manifest_path.parent.resolve()
     expected = {image["file"] for image in corpus}
     image_roots = {PurePosixPath(name).parts[0] for name in expected}
@@ -619,7 +655,7 @@ def _measure_peak_rss(pid: int, operation: Any) -> tuple[Any, int]:
     return result, max(readings)
 
 
-def _validate_rust_response(value: dict[str, Any], request_id: str, image: dict[str, Any], extension: tuple[str, str]) -> list[dict[str, Any]]:
+def _validate_rust_response(value: dict[str, Any], request_id: str, image: Mapping[str, Any], extension: tuple[str, str]) -> list[dict[str, Any]]:
     response = _closed(value, ("protocol", "request_id", "status", "result"), (), "worker response")
     if response["protocol"] != PROTOCOL or response["request_id"] != request_id or response["status"] != "ok":
         raise RunnerError("worker response protocol, request id, or status is invalid")
@@ -638,7 +674,7 @@ def _validate_rust_response(value: dict[str, Any], request_id: str, image: dict[
     return [_normalize_rust_region(region, index, image) for index, region in enumerate(regions)]
 
 
-def _normalize_rust_region(value: Any, index: int, image: dict[str, Any]) -> dict[str, Any]:
+def _normalize_rust_region(value: Any, index: int, image: Mapping[str, Any]) -> dict[str, Any]:
     where = f"worker result.regions[{index}]"
     item = _closed(value, ("id", "kind", "bounds", "confidence"), ("text", "label", "class_id"), where)
     if item["kind"] not in {"text", "icon"}:
@@ -655,7 +691,7 @@ def _normalize_rust_region(value: Any, index: int, image: dict[str, Any]) -> dic
     return result
 
 
-def _run_rust_image(execution: dict[str, Any], image: dict[str, Any], image_path: Path) -> dict[str, Any]:
+def _run_rust_image(execution: dict[str, Any], image: Mapping[str, Any], image_path: Path) -> dict[str, Any]:
     _verify_bound_artifacts(execution["executed_artifacts"], "Rust execution")
     command = [str(execution["worker"]), "--manifest", str(execution["manifest"]), "--onnx-runtime-library", str(execution["runtime"]), "--extension-id", execution["extension_id"], "--extension-version", execution["extension_version"]]
     with tempfile.TemporaryFile() as stderr:
@@ -703,7 +739,7 @@ def _run_rust_image(execution: dict[str, Any], image: dict[str, Any], image_path
             raise
 
 
-def _image_result(image: dict[str, Any], regions: list[dict[str, Any]], space: str, width: float, height: float, cold_ms: float, warm_ms: float, cold_peak: int, warm_peak: int) -> dict[str, Any]:
+def _image_result(image: Mapping[str, Any], regions: list[dict[str, Any]], space: str, width: float, height: float, cold_ms: float, warm_ms: float, cold_peak: int, warm_peak: int) -> dict[str, Any]:
     return {
         "file": image["file"],
         "image_sha256": image["sha256"],
@@ -778,14 +814,18 @@ def _extract_bound_wheel(wheel: Path, expected_sha256: str, destination: Path) -
 
 
 def _python_child_invocation(execution: dict[str, Any], options: dict[str, Any]) -> tuple[list[str], dict[str, str]]:
-    environment = {key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}
-    environment.update({
-        "PYTHONHOME": str(execution["python_home"]),
-        "PYTHONNOUSERSITE": "1",
-        "HF_HUB_OFFLINE": "1",
-        "TRANSFORMERS_OFFLINE": "1",
-        "EASYOCR_MODULE_PATH": str(execution["cache_dir"]),
-    })
+    environment = dict(
+        _env.child_env(
+            remove_prefixes=("PYTHON",),
+            values={
+                EnvKey.PYTHONHOME: str(execution["python_home"]),
+                EnvKey.PYTHONNOUSERSITE: "1",
+                EnvKey.HF_HUB_OFFLINE: "1",
+                EnvKey.TRANSFORMERS_OFFLINE: "1",
+                EnvKey.EASYOCR_MODULE_PATH: str(execution["cache_dir"]),
+            },
+        )
+    )
     command = [
         str(execution["python"]),
         "-S",
@@ -806,7 +846,7 @@ def _verify_python_directories(execution: dict[str, Any], where: str) -> None:
         raise RunnerError(f"{where} cache_dir/model changed after configuration validation")
 
 
-def _run_python_image(execution: dict[str, Any], image: dict[str, Any], image_path: Path) -> dict[str, Any]:
+def _run_python_image(execution: dict[str, Any], image: Mapping[str, Any], image_path: Path) -> dict[str, Any]:
     _verify_bound_artifacts(execution["executed_artifacts"], "Python execution")
     _verify_python_directories(execution, "Python execution")
     with tempfile.TemporaryDirectory(prefix="cua-quality-python-") as temporary, tempfile.TemporaryFile() as stderr:
@@ -988,7 +1028,7 @@ def _validate_bound_som_modules(import_root: Path) -> None:
         module_path = getattr(module, "__path__", None)
         if (search_locations is None) != (module_path is None):
             raise RunnerError(f"loaded {name} module has inconsistent package search paths")
-        if search_locations is not None:
+        if search_locations is not None and module_path is not None:
             locations = list(search_locations)
             paths = list(module_path)
             if not locations or locations != paths:
@@ -1017,7 +1057,9 @@ def _png_dimensions_bytes(data: bytes) -> tuple[int, int]:
 def _python_child(encoded: str) -> int:
     try:
         options = json.loads(encoded)
-        os.environ.update({"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "EASYOCR_MODULE_PATH": options["cache_dir"]})
+        _env.set_value(EnvKey.HF_HUB_OFFLINE, "1")
+        _env.set_value(EnvKey.TRANSFORMERS_OFFLINE, "1")
+        _env.set_value(EnvKey.EASYOCR_MODULE_PATH, options["cache_dir"])
         import socket
 
         class OfflineSocket(socket.socket):

@@ -1813,9 +1813,24 @@
             ]
           },
           "since_status": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "enum": [
+                  "diff",
+                  "no_change",
+                  "no_baseline",
+                  "unknown_snapshot",
+                  "other_window",
+                  "view_changed",
+                  "too_much_changed",
+                  "diff_too_large",
+                  "no_snapshot"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "snapshot_id": {
@@ -1838,9 +1853,18 @@
             ]
           },
           "tree_format": {
-            "type": [
-              "string",
-              "null"
+            "anyOf": [
+              {
+                "enum": [
+                  "markdown",
+                  "elements",
+                  "both"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "tree_markdown": {

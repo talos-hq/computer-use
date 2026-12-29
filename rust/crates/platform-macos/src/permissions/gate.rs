@@ -240,13 +240,9 @@ impl GateOpts {
         // CI scripts can use any of `0`, `false`, `no`, `off`, `FALSE`,
         // `Off`, etc. without surprises.  Anything not in this set leaves
         // the gate active — fail-safe default for first-launch UX.
-        let env_disabled = std::env::var("CUA_DRIVER_RS_PERMISSIONS_GATE")
-            .ok()
-            .map(|v| {
-                let lower = v.to_ascii_lowercase();
-                matches!(lower.as_str(), "0" | "false" | "no" | "off")
-            })
-            .unwrap_or(false);
+        let env_disabled = cua_driver_core::env_key::EnvKey::CuaDriverRsPermissionsGate
+            .read()
+            .is_some_and(|v| cua_driver_core::env_flag::is_off_value(&v));
         Self {
             opt_out: no_gate_flag || env_disabled || cua_driver_core::embedded_mode(),
             ..Self::default()
@@ -1024,10 +1020,7 @@ mod tests {
             let opts = GateOpts::from_env_and_flag(false);
             // "TrUe" is in the list intentionally — it must NOT opt out
             // (it's not in the off-sentinel set), so split the assertion.
-            let expected_opt_out = matches!(
-                v.to_ascii_lowercase().as_str(),
-                "0" | "false" | "no" | "off"
-            );
+            let expected_opt_out = cua_driver_core::env_flag::is_off_value(v);
             assert_eq!(
                 opts.opt_out, expected_opt_out,
                 "env={v:?} opt_out mismatch (expected {expected_opt_out})"

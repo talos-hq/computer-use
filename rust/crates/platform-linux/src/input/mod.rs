@@ -644,12 +644,7 @@ fn kde_x11_uinput_hotplug_is_unsafe(
     let kde = desktop_value_is_kde(current_desktop)
         || desktop_value_is_kde(session_desktop)
         || desktop_value_is_kde(desktop_session)
-        || kde_full_session.is_some_and(|value| {
-            matches!(
-                value.trim().to_ascii_lowercase().as_str(),
-                "1" | "true" | "yes"
-            )
-        });
+        || kde_full_session.is_some_and(cua_driver_core::env_flag::flag_value);
 
     x11 && kde
 }

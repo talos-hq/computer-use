@@ -776,18 +776,11 @@ pub fn capability_manifest_configured() -> bool {
 
 pub fn capability_manifest_approved() -> bool {
     [
-        CAPABILITY_MANIFEST_APPROVED_ENV,
-        SESSION_POLICY_APPROVED_ENV,
+        crate::env_key::EnvKey::CuaDriverCapabilityManifestApproved,
+        crate::env_key::EnvKey::CuaDriverSessionPolicyApproved,
     ]
     .into_iter()
-    .any(|name| {
-        std::env::var(name).is_ok_and(|value| {
-            matches!(
-                value.trim().to_ascii_lowercase().as_str(),
-                "1" | "true" | "yes" | "on"
-            )
-        })
-    })
+    .any(crate::env_key::EnvKey::flag)
 }
 
 fn load_configured_manifest() -> Result<Option<SessionManifest>, String> {

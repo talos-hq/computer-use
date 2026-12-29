@@ -134,13 +134,79 @@ async fn detach_trusted_connection(
     );
 }
 
+#[derive(serde::Serialize)]
+struct PublicSessionArgs<'a> {
+    session: &'a str,
+}
+
+#[derive(serde::Serialize)]
+struct HistoryNotAdmittedStatus {
+    supported: bool,
+    admitted: bool,
+    enabled: bool,
+    paused: bool,
+    encrypted: bool,
+    health: &'static str,
+}
+
+#[derive(serde::Serialize)]
+struct HistoryEventsPayload<T> {
+    events: T,
+    metadata_only: bool,
+}
+
+#[derive(serde::Serialize)]
+struct ShutdownAck {
+    shutdown: bool,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+enum RevokeScope {
+    All,
+    Session,
+}
+
+#[derive(serde::Serialize)]
+struct RevokeAuthorizationAck {
+    revoked: usize,
+    scope: RevokeScope,
+}
+
+#[derive(serde::Serialize)]
+struct TrustedSessionBoundAck {
+    bound: bool,
+    connection_bound: bool,
+    resume_credential: String,
+}
+
+#[derive(serde::Serialize)]
+struct SessionClosedAck {
+    closed: bool,
+}
+
+#[derive(serde::Serialize)]
+struct SessionBeginAck {
+    session_begin: bool,
+}
+
+#[derive(serde::Serialize)]
+struct SessionEndAck {
+    session_end: bool,
+}
+
+fn ok_typed<T: serde::Serialize>(payload: &T) -> DaemonResponse {
+    DaemonResponse::ok(serde_json::to_value(payload).expect("typed daemon response serializes"))
+}
+
 async fn end_trusted_connection(connection: &TrustedConnectionSession) -> Result<(), String> {
+    let args = serde_json::to_string(&PublicSessionArgs {
+        session: &connection.options.public_session,
+    })
+    .expect("PublicSessionArgs serializes");
     let result = connection
         .session
-        .call_tool(
-            "end_session".to_owned(),
-            serde_json::json!({"session": connection.options.public_session}).to_string(),
-        )
+        .call_tool("end_session".to_owned(), args)
         .await
         .map_err(|error| error.to_string())?;
     if result.is_error {
@@ -208,18 +274,18 @@ fn history_control_response(
         .unwrap_or("status");
     let Some(history) = registry.history() else {
         return if operation == "status" {
-            DaemonResponse::ok(serde_json::json!({
-                "supported": cfg!(any(
+            ok_typed(&HistoryNotAdmittedStatus {
+                supported: cfg!(any(
                     target_os = "macos",
                     target_os = "windows",
                     target_os = "linux"
                 )),
-                "admitted": false,
-                "enabled": false,
-                "paused": false,
-                "encrypted": true,
-                "health": "not_admitted"
-            }))
+                admitted: false,
+                enabled: false,
+                paused: false,
+                encrypted: true,
+                health: "not_admitted",
+            })
         } else {
             DaemonResponse::err("history_preview_not_admitted", 77)
         };
@@ -295,7 +361,13 @@ fn history_control_response(
                     },
                     cua_driver_core::history::HistoryAccessOperation::LocalCli,
                 )
-                .map(|events| serde_json::json!({"events": events, "metadata_only": true}))
+                .map(|events| {
+                    serde_json::to_value(HistoryEventsPayload {
+                        events,
+                        metadata_only: true,
+                    })
+                    .expect("HistoryEventsPayload serializes")
+                })
         }
         _ => return DaemonResponse::err("unknown_history_operation", 64),
     };
@@ -837,10 +909,7 @@ fn daemon_metadata_response(sdk: &crate::sdk_adapter::SdkAdapter) -> DaemonRespo
 
 fn shutdown_response(request: &DaemonRequest) -> (DaemonResponse, bool) {
     if request.method == "shutdown" {
-        return (
-            DaemonResponse::ok(serde_json::json!({"shutdown": true})),
-            true,
-        );
+        return (ok_typed(&ShutdownAck { shutdown: true }), true);
     }
     let expected_pid = request
         .args
@@ -868,10 +937,7 @@ fn shutdown_response(request: &DaemonRequest) -> (DaemonResponse, bool) {
             false,
         );
     }
-    (
-        DaemonResponse::ok(serde_json::json!({"shutdown": true})),
-        true,
-    )
+    (ok_typed(&ShutdownAck { shutdown: true }), true)
 }
 
 async fn wait_for_parent_stdin_eof() {
@@ -1346,13 +1412,19 @@ async fn serve_claimed_socket(
                                 let session = args.get("session")
                                     .and_then(serde_json::Value::as_str)
                                     .filter(|value| !value.is_empty());
-                                let result: Result<serde_json::Value, String> = if all && session.is_none() {
+                                let result: Result<RevokeAuthorizationAck, String> = if all && session.is_none() {
                                     let count = reg.revoke_all_sessions().await;
-                                    Ok(serde_json::json!({"revoked": count, "scope": "all"}))
+                                    Ok(RevokeAuthorizationAck {
+                                        revoked: count,
+                                        scope: RevokeScope::All,
+                                    })
                                 } else if !all {
                                     match session {
                                         Some(session) => reg.end_session(session).await.map(|()| {
-                                            serde_json::json!({"revoked": 1, "scope": "session"})
+                                            RevokeAuthorizationAck {
+                                                revoked: 1,
+                                                scope: RevokeScope::Session,
+                                            }
                                         }),
                                         None => Err(
                                             "revoke_authorization requires session or all=true"
@@ -1363,7 +1435,7 @@ async fn serve_claimed_socket(
                                     Err("revoke_authorization accepts exactly one of session or all=true".to_owned())
                                 };
                                 let resp = match result {
-                                    Ok(value) => DaemonResponse::ok(value),
+                                    Ok(ack) => ok_typed(&ack),
                                     Err(error) => DaemonResponse::err(error, 64),
                                 };
                                 let _ = writer.write_all(
@@ -1405,11 +1477,11 @@ async fn serve_claimed_socket(
                                             let resume_credential =
                                                 connection.resume_credential.clone();
                                             trusted_session = Some(connection);
-                                            DaemonResponse::ok(serde_json::json!({
-                                                "bound": true,
-                                                "connection_bound": true,
-                                                "resume_credential": resume_credential,
-                                            }))
+                                            ok_typed(&TrustedSessionBoundAck {
+                                                bound: true,
+                                                connection_bound: true,
+                                                resume_credential,
+                                            })
                                         }
                                         Err(error) => DaemonResponse::err(error, 77),
                                     }
@@ -1444,11 +1516,11 @@ async fn serve_claimed_socket(
                                             Ok(connection) => {
                                                 let rotated = connection.resume_credential.clone();
                                                 trusted_session = Some(connection);
-                                                DaemonResponse::ok(serde_json::json!({
-                                                    "bound": true,
-                                                    "connection_bound": true,
-                                                    "resume_credential": rotated,
-                                                }))
+                                                ok_typed(&TrustedSessionBoundAck {
+                                                    bound: true,
+                                                    connection_bound: true,
+                                                    resume_credential: rotated,
+                                                })
                                             }
                                             Err(error) => DaemonResponse::err(error, 77),
                                         },
@@ -1496,11 +1568,11 @@ async fn serve_claimed_socket(
                                             if let Some(connection) = trusted_session.take() {
                                                 connection.session.close();
                                             }
-                                            DaemonResponse::ok(serde_json::json!({"closed": true}))
+                                            ok_typed(&SessionClosedAck { closed: true })
                                         }
                                         Err(error) => DaemonResponse::err(error, 77),
                                     },
-                                    None => DaemonResponse::ok(serde_json::json!({"closed": true})),
+                                    None => ok_typed(&SessionClosedAck { closed: true }),
                                 };
                                 let _ = writer.write_all(
                                     (serde_json::to_string(&resp).unwrap() + "\n").as_bytes()
@@ -1526,9 +1598,9 @@ async fn serve_claimed_socket(
                                         .unwrap()
                                         .insert(sid.to_owned());
                                 }
-                                let resp = DaemonResponse::ok(
-                                    serde_json::json!({"session_begin": true})
-                                );
+                                let resp = ok_typed(&SessionBeginAck {
+                                    session_begin: true,
+                                });
                                 let _ = writer.write_all(
                                     (serde_json::to_string(&resp).unwrap() + "\n").as_bytes()
                                 ).await;
@@ -1549,9 +1621,7 @@ async fn serve_claimed_socket(
                                         }
                                     }
                                 }
-                                let resp = DaemonResponse::ok(
-                                    serde_json::json!({"session_end": true})
-                                );
+                                let resp = ok_typed(&SessionEndAck { session_end: true });
                                 let _ = writer.write_all(
                                     (serde_json::to_string(&resp).unwrap() + "\n").as_bytes()
                                 ).await;
@@ -2147,13 +2217,19 @@ async fn serve_claimed_socket(
                                 let session = args.get("session")
                                     .and_then(serde_json::Value::as_str)
                                     .filter(|value| !value.is_empty());
-                                let result: Result<serde_json::Value, String> = if all && session.is_none() {
+                                let result: Result<RevokeAuthorizationAck, String> = if all && session.is_none() {
                                     let count = reg.revoke_all_sessions().await;
-                                    Ok(serde_json::json!({"revoked": count, "scope": "all"}))
+                                    Ok(RevokeAuthorizationAck {
+                                        revoked: count,
+                                        scope: RevokeScope::All,
+                                    })
                                 } else if !all {
                                     match session {
                                         Some(session) => reg.end_session(session).await.map(|()| {
-                                            serde_json::json!({"revoked": 1, "scope": "session"})
+                                            RevokeAuthorizationAck {
+                                                revoked: 1,
+                                                scope: RevokeScope::Session,
+                                            }
                                         }),
                                         None => Err(
                                             "revoke_authorization requires session or all=true"
@@ -2164,7 +2240,7 @@ async fn serve_claimed_socket(
                                     Err("revoke_authorization accepts exactly one of session or all=true".to_owned())
                                 };
                                 let resp = match result {
-                                    Ok(value) => DaemonResponse::ok(value),
+                                    Ok(ack) => ok_typed(&ack),
                                     Err(error) => DaemonResponse::err(error, 64),
                                 };
                                 let _ = writer.write_all(
@@ -2205,11 +2281,11 @@ async fn serve_claimed_socket(
                                         Ok(connection) => {
                                             let resume_credential = connection.resume_credential.clone();
                                             trusted_session = Some(connection);
-                                            DaemonResponse::ok(serde_json::json!({
-                                                "bound": true,
-                                                "connection_bound": true,
-                                                "resume_credential": resume_credential,
-                                            }))
+                                            ok_typed(&TrustedSessionBoundAck {
+                                                bound: true,
+                                                connection_bound: true,
+                                                resume_credential,
+                                            })
                                         }
                                         Err(error) => DaemonResponse::err(error, 77),
                                     }
@@ -2244,11 +2320,11 @@ async fn serve_claimed_socket(
                                             Ok(connection) => {
                                                 let rotated = connection.resume_credential.clone();
                                                 trusted_session = Some(connection);
-                                                DaemonResponse::ok(serde_json::json!({
-                                                    "bound": true,
-                                                    "connection_bound": true,
-                                                    "resume_credential": rotated,
-                                                }))
+                                                ok_typed(&TrustedSessionBoundAck {
+                                                    bound: true,
+                                                    connection_bound: true,
+                                                    resume_credential: rotated,
+                                                })
                                             }
                                             Err(error) => DaemonResponse::err(error, 77),
                                         },
@@ -2296,11 +2372,11 @@ async fn serve_claimed_socket(
                                             if let Some(connection) = trusted_session.take() {
                                                 connection.session.close();
                                             }
-                                            DaemonResponse::ok(serde_json::json!({"closed": true}))
+                                            ok_typed(&SessionClosedAck { closed: true })
                                         }
                                         Err(error) => DaemonResponse::err(error, 77),
                                     },
-                                    None => DaemonResponse::ok(serde_json::json!({"closed": true})),
+                                    None => ok_typed(&SessionClosedAck { closed: true }),
                                 };
                                 let _ = writer.write_all(
                                     (serde_json::to_string(&resp).unwrap() + "\n").as_bytes()
@@ -2324,9 +2400,9 @@ async fn serve_claimed_socket(
                                         .unwrap()
                                         .insert(sid.to_owned());
                                 }
-                                let resp = DaemonResponse::ok(
-                                    serde_json::json!({"session_begin": true})
-                                );
+                                let resp = ok_typed(&SessionBeginAck {
+                                    session_begin: true,
+                                });
                                 let _ = writer.write_all(
                                     (serde_json::to_string(&resp).unwrap() + "\n").as_bytes()
                                 ).await;
@@ -2342,9 +2418,7 @@ async fn serve_claimed_socket(
                                         }
                                     }
                                 }
-                                let resp = DaemonResponse::ok(
-                                    serde_json::json!({"session_end": true})
-                                );
+                                let resp = ok_typed(&SessionEndAck { session_end: true });
                                 let _ = writer.write_all(
                                     (serde_json::to_string(&resp).unwrap() + "\n").as_bytes()
                                 ).await;

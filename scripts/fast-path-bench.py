@@ -11,22 +11,136 @@ Every tool call is one model-visible turn in a direct-call agent loop, so
 not included (the report adds an estimate per turn).
 """
 
+from __future__ import annotations
+
 import argparse
+from dataclasses import dataclass
 import json
 import os
+from pathlib import Path
 import random
 import re
 import statistics
 import subprocess
+import sys
 import time
+from typing import Any
+
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+import _env
+from _env import EnvKey
+
+
+@dataclass
+class WindowOrigin:
+    x: float = 0.0
+    y: float = 0.0
+    scale: float = 1.0
+
+
+@dataclass(frozen=True)
+class ToolCallResult:
+    tool: str
+    ms: float
+    text: str
+    json_body: dict[str, Any]
+    rc: int
+    err: str
+
+
+@dataclass(frozen=True)
+class BenchRow:
+    wall_ms: float
+    turns: int
+    tool_ms: float
+    per_call: list[tuple[str, float]]
+    errors: int
+    false_refusals: int
+    err: str | None
+    log: list[str]
+
+
+@dataclass(frozen=True)
+class BenchSummary:
+    wall_ms_median: float
+    turns: int
+    tool_ms_median: float
+    per_tool_ms_median: dict[str, float]
+    all_ok: bool
+    errors: int
+    false_refusals: int
+    sample_log: list[str]
+    err: list[str]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "wall_ms_median": self.wall_ms_median,
+            "turns": self.turns,
+            "tool_ms_median": self.tool_ms_median,
+            "per_tool_ms_median": self.per_tool_ms_median,
+            "all_ok": self.all_ok,
+            "errors": self.errors,
+            "false_refusals": self.false_refusals,
+            "sample_log": self.sample_log,
+            "err": self.err,
+        }
+
+
+@dataclass(frozen=True)
+class RaceOutcome:
+    refused: bool
+    reason: Any
+    fast_path: Any
+    log: list[str]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "refused": self.refused,
+            "reason": self.reason,
+            "fast_path": self.fast_path,
+            "log": self.log,
+        }
+
+
+@dataclass(frozen=True)
+class RandomRaceSummary:
+    iterations: int
+    acted: int
+    refused: int
+    wrong_target: int
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            "iterations": self.iterations,
+            "acted": self.acted,
+            "refused": self.refused,
+            "wrong_target": self.wrong_target,
+        }
+
+
+@dataclass
+class StaticFalseRefusals:
+    alpha_pixel: int = 0
+    canvas_pixel: int = 0
+    n: int = 0
+
+    def to_dict(self) -> dict[str, int]:
+        return {
+            "alpha_pixel": self.alpha_pixel,
+            "canvas_pixel": self.canvas_pixel,
+            "n": self.n,
+        }
+
 
 FIX = "/tmp/fpfix"
-CLI = os.path.expanduser(os.environ.get("CUA_DRIVER_CLI", "~/.local/bin/cua-driver"))
-SESSION = os.environ.get("FP_SESSION", "fast-path-bench")
-WIN = {"x": 0.0, "y": 0.0, "scale": 1.0}
+CLI = os.path.expanduser(_env.get(EnvKey.CUA_DRIVER_CLI, "~/.local/bin/cua-driver"))
+SESSION = _env.get(EnvKey.FP_SESSION, "fast-path-bench")
+WIN = WindowOrigin()
 
 
-def call(tool, args):
+def call(tool: str, args: dict[str, Any]) -> ToolCallResult:
     t = time.perf_counter()
     # Snapshots are session-scoped and each CLI call is its own connection,
     # so a shared session label is what lets reads and actions chain.
@@ -35,27 +149,31 @@ def call(tool, args):
     p = subprocess.run([CLI, "call", tool, json.dumps(args)], capture_output=True, text=True, timeout=60)
     dt = (time.perf_counter() - t) * 1000
     out = p.stdout.strip()
-    data = None
+    data: dict[str, Any] | None = None
     try:
-        data = json.loads(out)
+        parsed = json.loads(out)
+        if isinstance(parsed, dict):
+            data = parsed
     except ValueError:
         m = re.search(r"\{.*\}\s*$", out, re.S)
         if m:
             try:
-                data = json.loads(m.group(0))
+                parsed = json.loads(m.group(0))
+                if isinstance(parsed, dict):
+                    data = parsed
             except ValueError:
                 data = None
-    return {"tool": tool, "ms": dt, "text": out, "json": data or {}, "rc": p.returncode, "err": p.stderr.strip()}
+    return ToolCallResult(tool=tool, ms=dt, text=out, json_body=data or {}, rc=p.returncode, err=p.stderr.strip())
 
 
-def structured(r):
-    j = r["json"]
+def structured(r: ToolCallResult) -> dict[str, Any]:
+    j = r.json_body
     return j.get("structuredContent") or j.get("structured_content") or j
 
 
-def is_error(r):
-    j = r["json"]
-    return bool(j.get("isError") or j.get("is_error")) or r["rc"] != 0
+def is_error(r: ToolCallResult) -> bool:
+    j = r.json_body
+    return bool(j.get("isError") or j.get("is_error")) or r.rc != 0
 
 
 def fixture(cmd):
@@ -102,9 +220,9 @@ def target():
     for w in wins:
         if "FastPath" in (w.get("title") or ""):
             b = w.get("bounds") or w.get("frame") or {}
-            WIN["x"], WIN["y"] = float(b.get("x", 0)), float(b.get("y", 0))
+            WIN.x, WIN.y = float(b.get("x", 0)), float(b.get("y", 0))
             return w["pid"], w["window_id"], b
-    raise SystemExit(f"fixture window not found: {r['text'][:400]}")
+    raise SystemExit(f"fixture window not found: {r.text[:400]}")
 
 
 def read(pid, wid, screenshot=True, since=None):
@@ -115,7 +233,7 @@ def read(pid, wid, screenshot=True, since=None):
     st = structured(r)
     sw, wb = st.get("screenshot_width"), st.get("window_bounds") or {}
     if sw and wb.get("width"):
-        WIN["scale"] = sw / wb["width"]
+        WIN.scale = sw / wb["width"]
     return r, st
 
 
@@ -138,21 +256,22 @@ def token(s, e):
 def center_local(e, win):
     f = e.get("frame") or e.get("window_frame")
     if isinstance(f, dict):
-        x, y = f["x"], f["y"]
-        w, h = f.get("w", f.get("width")), f.get("h", f.get("height"))
+        x, y = float(f["x"]), float(f["y"])
+        w = float(f["w"] if "w" in f else f["width"])
+        h = float(f["h"] if "h" in f else f["height"])
     else:
         x, y, w, h = f
-    return x + w / 2 - WIN["x"], y + h / 2 - WIN["y"]
+    return x + w / 2 - WIN.x, y + h / 2 - WIN.y
 
 
 def px(x, y):
     """Window-local points to screenshot pixels, the unit pixel clicks take."""
-    args = {"x": int(round(x * WIN["scale"])), "y": int(round(y * WIN["scale"]))}
+    args: dict[str, Any] = {"x": int(round(x * WIN.scale)), "y": int(round(y * WIN.scale))}
     # Pixel clicks are delivered in the foreground by default so the bench is
     # deterministic. Background pixel clicks were re-checked on the macOS 27.2
     # VM (two window origins, target behind another app, fast_path off, guard and on) and
     # land on the right element; set FP_PIXEL_DELIVERY=background to use them.
-    mode = os.environ.get("FP_PIXEL_DELIVERY", "foreground")
+    mode = _env.get(EnvKey.FP_PIXEL_DELIVERY, "foreground")
     if mode != "background":
         args["delivery_mode"] = mode
     return args
@@ -239,38 +358,44 @@ def run_bench(pid, wid, fx, canvas_origin, reps):
     for mode in ("off", "on"):
         set_mode(mode)
         for name, fn in (("form", task_form), ("settings", task_settings), ("canvas", task_canvas)):
-            rows = []
+            rows: list[BenchRow] = []
             for _ in range(reps):
                 mark = fx.log_mark()
                 t = time.perf_counter()
-                calls, err = fn(pid, wid, mode, fx, canvas_origin) if name == "canvas" else fn(pid, wid, mode, fx)
+                if name == "canvas":
+                    calls, err = task_canvas(pid, wid, mode, fx, canvas_origin)
+                elif name == "form":
+                    calls, err = task_form(pid, wid, mode, fx)
+                else:
+                    calls, err = task_settings(pid, wid, mode, fx)
                 wall = (time.perf_counter() - t) * 1000
-                refusals = sum(1 for c in calls if is_error(c) and "target_changed" in c["text"] + json.dumps(c["json"]))
-                actions = sum(1 for c in calls if '"tool"' not in c["text"][:0]) - sum(1 for _ in [])
-                rows.append({
-                    "wall_ms": wall,
-                    "turns": len(calls),
-                    "tool_ms": sum(c["ms"] for c in calls),
-                    "per_call": [(c["tool"], c["ms"]) for c in calls],
-                    "errors": sum(1 for c in calls if is_error(c)),
-                    "false_refusals": refusals,
-                    "err": err,
-                    "log": fx.log_since(mark),
-                })
-            out[f"{name}/{mode}"] = {
-                "wall_ms_median": statistics.median(r["wall_ms"] for r in rows),
-                "turns": rows[0]["turns"],
-                "tool_ms_median": statistics.median(r["tool_ms"] for r in rows),
-                "per_tool_ms_median": {
-                    t: statistics.median(ms for r in rows for (tt, ms) in r["per_call"] if tt == t)
-                    for t in sorted({tt for r in rows for (tt, _) in r["per_call"]})
+                refusals = sum(1 for c in calls if is_error(c) and "target_changed" in c.text + json.dumps(c.json_body))
+                rows.append(
+                    BenchRow(
+                        wall_ms=wall,
+                        turns=len(calls),
+                        tool_ms=sum(c.ms for c in calls),
+                        per_call=[(c.tool, c.ms) for c in calls],
+                        errors=sum(1 for c in calls if is_error(c)),
+                        false_refusals=refusals,
+                        err=err,
+                        log=fx.log_since(mark),
+                    )
+                )
+            out[f"{name}/{mode}"] = BenchSummary(
+                wall_ms_median=statistics.median(r.wall_ms for r in rows),
+                turns=rows[0].turns,
+                tool_ms_median=statistics.median(r.tool_ms for r in rows),
+                per_tool_ms_median={
+                    t: statistics.median(ms for r in rows for (tt, ms) in r.per_call if tt == t)
+                    for t in sorted({tt for r in rows for (tt, _) in r.per_call})
                 },
-                "all_ok": all(not r["errors"] for r in rows),
-                "errors": sum(r["errors"] for r in rows),
-                "false_refusals": sum(r["false_refusals"] for r in rows),
-                "sample_log": rows[0]["log"],
-                "err": [r["err"] for r in rows if r["err"]],
-            }
+                all_ok=all(not r.errors for r in rows),
+                errors=sum(r.errors for r in rows),
+                false_refusals=sum(r.false_refusals for r in rows),
+                sample_log=rows[0].log,
+                err=[r.err for r in rows if r.err],
+            ).to_dict()
     set_mode("off")
     return out
 
@@ -301,14 +426,14 @@ def race_tests(pid, wid, fx, canvas_origin, iterations):
         c = call("click", {"pid": pid, "window_id": wid, "element_token": token(s, e)})
         return c, fx.log_since(mark)
 
-    def summarize(c, log):
+    def summarize(c: ToolCallResult, log: list[str]) -> dict[str, Any]:
         st = structured(c)
-        return {
-            "refused": is_error(c),
-            "reason": st.get("reason"),
-            "fast_path": st.get("fast_path"),
-            "log": log,
-        }
+        return RaceOutcome(
+            refused=is_error(c),
+            reason=st.get("reason"),
+            fast_path=st.get("fast_path"),
+            log=log,
+        ).to_dict()
 
     res["moved_pixel"] = summarize(*pixel_click_after("move_alpha 120", "Alpha"))
     res["moved_token"] = summarize(*token_click_after("move_alpha 120", "Alpha"))
@@ -352,20 +477,25 @@ def race_tests(pid, wid, fx, canvas_origin, iterations):
         if any(l != "pressed Alpha" for l in presses):
             # Relabelled Alpha shows as "pressed Gamma": the agent meant Alpha.
             wrong += 1
-    res["random_race"] = {"iterations": iterations, "acted": acted, "refused": refused, "wrong_target": wrong}
+    res["random_race"] = RandomRaceSummary(
+        iterations=iterations,
+        acted=acted,
+        refused=refused,
+        wrong_target=wrong,
+    ).to_dict()
 
     # Static false refusals: no change at all.
     fx.do("reset")
     r, s = read(pid, wid)
     e = find(s, "Alpha")
     x, y = center_local(e, None)
-    stat = {"alpha_pixel": 0, "canvas_pixel": 0, "n": iterations}
+    stat = StaticFalseRefusals(n=iterations)
     for _ in range(iterations):
         if is_error(call("click", dict({"pid": pid, "window_id": wid}, **px(x, y)))):
-            stat["alpha_pixel"] += 1
+            stat.alpha_pixel += 1
         if is_error(call("click", dict({"pid": pid, "window_id": wid}, **px(cx, cy)))):
-            stat["canvas_pixel"] += 1
-    res["static_false_refusals"] = stat
+            stat.canvas_pixel += 1
+    res["static_false_refusals"] = stat.to_dict()
     set_mode("off")
     return res
 

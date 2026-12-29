@@ -14,7 +14,8 @@
 //! screenshots, accessibility trees, application/window names, URLs, paths,
 //! raw cursor identifiers/configuration values, or raw errors.
 
-use serde::Serialize;
+use cua_driver_core::env_key::{CommandEnvExt, EnvKey};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs::{File, OpenOptions, TryLockError};
@@ -44,30 +45,15 @@ const TELEMETRY_INSTALL_CHANNEL_FILE_NAME: &str = ".telemetry_install_channel";
 const INSTALLATION_RECORDED_FILE_NAME: &str = ".installation_recorded";
 const RELEASE_RECORDED_DIRECTORY: &str = ".release_installed";
 
+#[cfg(test)]
 pub const ENV_TELEMETRY_ENABLED: &str = "CUA_DRIVER_RS_TELEMETRY_ENABLED";
+#[cfg(test)]
 const ENV_TELEMETRY_ENABLED_COMPAT: &str = "CUA_TELEMETRY_ENABLED";
-const ENV_TELEMETRY_DEBUG: &str = "CUA_DRIVER_RS_TELEMETRY_DEBUG";
 const ENV_TELEMETRY_SYNTHETIC: &str = "CUA_DRIVER_TELEMETRY_SYNTHETIC";
 const ENV_TELEMETRY_HOME: &str = "CUA_DRIVER_TELEMETRY_HOME";
 const ENV_CLI_WRAPPED_CHILD: &str = "CUA_DRIVER_CLI_TELEMETRY_CHILD";
-const ENV_CLI_COMPLETION_WORKER: &str = "CUA_DRIVER_CLI_TELEMETRY_WORKER";
-const ENV_CLI_COMPLETION_COMMAND: &str = "CUA_DRIVER_CLI_TELEMETRY_COMMAND";
-const ENV_CLI_COMPLETION_TOOL: &str = "CUA_DRIVER_CLI_TELEMETRY_TOOL";
-const ENV_CLI_COMPLETION_COMPUTER_ACTION: &str = "CUA_DRIVER_CLI_TELEMETRY_COMPUTER_ACTION";
-const ENV_CLI_COMPLETION_OPERATION: &str = "CUA_DRIVER_CLI_TELEMETRY_OPERATION";
-const ENV_CLI_COMPLETION_CLIENT_KIND: &str = "CUA_DRIVER_CLI_TELEMETRY_CLIENT_KIND";
-const ENV_CLI_COMPLETION_EXIT_CODE: &str = "CUA_DRIVER_CLI_TELEMETRY_EXIT_CODE";
-const ENV_CLI_COMPLETION_DURATION_MS: &str = "CUA_DRIVER_CLI_TELEMETRY_DURATION_MS";
 const ENV_LIFECYCLE_WORKER: &str = "CUA_DRIVER_LIFECYCLE_TELEMETRY_WORKER";
-const ENV_UPDATE_EVENT_WORKER: &str = "CUA_DRIVER_UPDATE_TELEMETRY_WORKER";
-const ENV_UPDATE_EVENT_NAME: &str = "CUA_DRIVER_UPDATE_TELEMETRY_EVENT";
-const ENV_UPDATE_SOURCE: &str = "CUA_DRIVER_UPDATE_TELEMETRY_SOURCE";
-const ENV_UPDATE_OUTCOME: &str = "CUA_DRIVER_UPDATE_TELEMETRY_OUTCOME";
-const ENV_UPDATE_TARGET_VERSION: &str = "CUA_DRIVER_UPDATE_TELEMETRY_TARGET_VERSION";
-const ENV_UPDATE_CACHE_HIT: &str = "CUA_DRIVER_UPDATE_TELEMETRY_CACHE_HIT";
-const ENV_UPDATE_DAEMON_WAS_RUNNING: &str = "CUA_DRIVER_UPDATE_TELEMETRY_DAEMON_RUNNING";
-const ENV_UPDATE_FAILURE_CLASS: &str = "CUA_DRIVER_UPDATE_TELEMETRY_FAILURE_CLASS";
-const ENV_UPDATE_DURATION_MS: &str = "CUA_DRIVER_UPDATE_TELEMETRY_DURATION_MS";
+#[cfg(test)]
 pub const ENV_INSTALL_CHANNEL: &str = "CUA_DRIVER_INSTALL_CHANNEL";
 pub const ENV_RELEASE_VERSION: &str = "CUA_DRIVER_RELEASE_VERSION";
 
@@ -202,10 +188,86 @@ struct InstallationIdentity {
     persisted: bool,
 }
 
+/// Reason telemetry is enabled or disabled (STR-01).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TelemetrySource {
+    PuppetDisabled,
+    DoNotTrack,
+    Environment,
+    EnvironmentCompat,
+    EnvironmentShared,
+    SharedConfig,
+    Persisted,
+    Default,
+}
+
+impl TelemetrySource {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::PuppetDisabled => "puppet_disabled",
+            Self::DoNotTrack => "do_not_track",
+            Self::Environment => "environment",
+            Self::EnvironmentCompat => "environment_compat",
+            Self::EnvironmentShared => "environment_shared",
+            Self::SharedConfig => "shared_config",
+            Self::Persisted => "persisted",
+            Self::Default => "default",
+        }
+    }
+}
+
+impl std::fmt::Display for TelemetrySource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl PartialEq<&str> for TelemetrySource {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+/// Closed set of recognized installation channels (STR-01).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum InstallChannel {
+    InstallScript,
+    UpdateApply,
+    PythonPackage,
+    ManualBinary,
+    FirstRun,
+}
+
+impl InstallChannel {
+    fn parse(value: &str) -> Option<Self> {
+        match value.trim() {
+            "install_script" => Some(Self::InstallScript),
+            "update_apply" => Some(Self::UpdateApply),
+            "python_package" => Some(Self::PythonPackage),
+            "manual_binary" => Some(Self::ManualBinary),
+            "first_run" => Some(Self::FirstRun),
+            _ => None,
+        }
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::InstallScript => "install_script",
+            Self::UpdateApply => "update_apply",
+            Self::PythonPackage => "python_package",
+            Self::ManualBinary => "manual_binary",
+            Self::FirstRun => "first_run",
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct TelemetryStatus {
     pub enabled: bool,
-    pub source: &'static str,
+    pub source: TelemetrySource,
     pub installation_id_present: bool,
     pub installation_id: Option<String>,
     pub registration_recorded: bool,
@@ -216,37 +278,34 @@ pub fn is_enabled() -> bool {
     effective_enabled().0
 }
 
-fn effective_enabled() -> (bool, &'static str) {
+fn effective_enabled() -> (bool, TelemetrySource) {
     // puppet: telemetry is compiled in but permanently off. Nothing is ever
     // sent to upstream's PostHog project.
     if !cfg!(test) {
-        return (false, "puppet_disabled");
+        return (false, TelemetrySource::PuppetDisabled);
     }
     // The cross-tool opt-out wins over everything.
-    if crate::env_vars::var("DO_NOT_TRACK").is_some_and(|v| {
-        let v = v.trim();
-        !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false")
-    }) {
-        return (false, "do_not_track");
+    if crate::env_vars::foreign_flag(EnvKey::DoNotTrack) {
+        return (false, TelemetrySource::DoNotTrack);
     }
-    if let Some(value) = parse_env_bool(ENV_TELEMETRY_ENABLED) {
-        return (value, "environment");
+    if let Some(value) = crate::env_vars::strict_bool(EnvKey::CuaDriverRsTelemetryEnabled) {
+        return (value, TelemetrySource::Environment);
     }
-    if let Some(value) = parse_env_bool(ENV_TELEMETRY_ENABLED_COMPAT) {
-        return (value, "environment_compat");
+    if let Some(value) = crate::env_vars::strict_bool(EnvKey::CuaTelemetryEnabled) {
+        return (value, TelemetrySource::EnvironmentCompat);
     }
     // The switches every Cua program shares: `CUA_TELEMETRY`, then
     // `cua config set telemetry off` / the Spaces app setting.
-    if let Some(value) = parse_env_bool("CUA_TELEMETRY") {
-        return (value, "environment_shared");
+    if let Some(value) = crate::env_vars::strict_bool(EnvKey::CuaTelemetry) {
+        return (value, TelemetrySource::EnvironmentShared);
     }
     if shared_config_disabled() {
-        return (false, "shared_config");
+        return (false, TelemetrySource::SharedConfig);
     }
     if let Some(value) = persisted_enabled() {
-        return (value, "persisted");
+        return (value, TelemetrySource::Persisted);
     }
-    (true, "default")
+    (true, TelemetrySource::Default)
 }
 
 /// `[telemetry] enabled = "off"` in `$CUA_HOME/config.toml` (outside
@@ -254,7 +313,7 @@ fn effective_enabled() -> (bool, &'static str) {
 /// off counts here; on is the driver's own default.
 fn shared_config_disabled() -> bool {
     let home = if cfg!(test) {
-        crate::env_vars::var_os("CUA_HOME").map(PathBuf::from)
+        crate::env_vars::read_os(EnvKey::CuaHome).map(PathBuf::from)
     } else {
         None
     };
@@ -1417,7 +1476,7 @@ pub(crate) fn spawn_first_run_registration_worker() {
         return;
     };
     let _ = std::process::Command::new(executable)
-        .env(ENV_LIFECYCLE_WORKER, "1")
+        .env_key(EnvKey::CuaDriverLifecycleTelemetryWorker, "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1647,34 +1706,40 @@ fn spawn_update_event_worker(
     };
     let mut worker = std::process::Command::new(executable);
     worker
-        .env(ENV_UPDATE_EVENT_WORKER, "1")
-        .env(ENV_UPDATE_EVENT_NAME, event_name)
+        .env_key(EnvKey::CuaDriverUpdateTelemetryWorker, "1")
+        .env_key(EnvKey::CuaDriverUpdateTelemetryEvent, event_name)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     if let Some(source) = source {
-        worker.env(ENV_UPDATE_SOURCE, source);
+        worker.env_key(EnvKey::CuaDriverUpdateTelemetrySource, source);
     }
     if let Some(outcome) = outcome {
-        worker.env(ENV_UPDATE_OUTCOME, outcome);
+        worker.env_key(EnvKey::CuaDriverUpdateTelemetryOutcome, outcome);
     }
     if let Some(version) = target_version.and_then(strict_release_version) {
-        worker.env(ENV_UPDATE_TARGET_VERSION, version);
+        worker.env_key(EnvKey::CuaDriverUpdateTelemetryTargetVersion, version);
     }
     if let Some(cache_hit) = cache_hit {
-        worker.env(ENV_UPDATE_CACHE_HIT, if cache_hit { "1" } else { "0" });
+        worker.env_key(
+            EnvKey::CuaDriverUpdateTelemetryCacheHit,
+            if cache_hit { "1" } else { "0" },
+        );
     }
     if let Some(daemon_was_running) = daemon_was_running {
-        worker.env(
-            ENV_UPDATE_DAEMON_WAS_RUNNING,
+        worker.env_key(
+            EnvKey::CuaDriverUpdateTelemetryDaemonRunning,
             if daemon_was_running { "1" } else { "0" },
         );
     }
     if let Some(failure_class) = failure_class {
-        worker.env(ENV_UPDATE_FAILURE_CLASS, failure_class);
+        worker.env_key(EnvKey::CuaDriverUpdateTelemetryFailureClass, failure_class);
     }
     if let Some(elapsed) = elapsed {
-        worker.env(ENV_UPDATE_DURATION_MS, elapsed.as_millis().to_string());
+        worker.env_key(
+            EnvKey::CuaDriverUpdateTelemetryDurationMs,
+            elapsed.as_millis().to_string(),
+        );
     }
     let _ = worker.spawn();
 }
@@ -1683,26 +1748,28 @@ fn spawn_update_event_worker(
 /// environment value is revalidated into a closed enum or strict SemVer before
 /// it can enter a payload.
 pub(crate) fn run_update_event_worker_if_requested() -> bool {
-    if !parse_env_bool(ENV_UPDATE_EVENT_WORKER).unwrap_or(false) {
+    if !crate::env_vars::strict_bool(EnvKey::CuaDriverUpdateTelemetryWorker).unwrap_or(false) {
         return false;
     }
-    let event_name = std::env::var(ENV_UPDATE_EVENT_NAME).unwrap_or_default();
-    let target_version = std::env::var(ENV_UPDATE_TARGET_VERSION)
-        .ok()
+    let event_name = EnvKey::CuaDriverUpdateTelemetryEvent
+        .read()
+        .unwrap_or_default();
+    let target_version = EnvKey::CuaDriverUpdateTelemetryTargetVersion
+        .read()
         .and_then(|value| strict_release_version(&value))
         .unwrap_or_else(|| "unknown".into());
     let properties = match event_name.as_str() {
         event::UPDATE_CHECKED => {
-            let source = match std::env::var(ENV_UPDATE_SOURCE).as_deref() {
-                Ok("background") => "background",
-                Ok("cli") => "cli",
-                Ok("mcp") => "mcp",
+            let source = match EnvKey::CuaDriverUpdateTelemetrySource.read().as_deref() {
+                Some("background") => "background",
+                Some("cli") => "cli",
+                Some("mcp") => "mcp",
                 _ => return true,
             };
-            let outcome = match std::env::var(ENV_UPDATE_OUTCOME).as_deref() {
-                Ok("up_to_date") => "up_to_date",
-                Ok("available") => "available",
-                Ok("unavailable") => "unavailable",
+            let outcome = match EnvKey::CuaDriverUpdateTelemetryOutcome.read().as_deref() {
+                Some("up_to_date") => "up_to_date",
+                Some("available") => "available",
+                Some("unavailable") => "unavailable",
                 _ => return true,
             };
             bounded_properties(&[
@@ -1711,7 +1778,10 @@ pub(crate) fn run_update_event_worker_if_requested() -> bool {
                 ("target_version", Value::String(target_version)),
                 (
                     "cache_hit",
-                    Value::Bool(parse_env_bool(ENV_UPDATE_CACHE_HIT).unwrap_or(false)),
+                    Value::Bool(
+                        crate::env_vars::strict_bool(EnvKey::CuaDriverUpdateTelemetryCacheHit)
+                            .unwrap_or(false),
+                    ),
                 ),
             ])
         }
@@ -1719,25 +1789,31 @@ pub(crate) fn run_update_event_worker_if_requested() -> bool {
             ("target_version", Value::String(target_version)),
             (
                 "daemon_was_running",
-                Value::Bool(parse_env_bool(ENV_UPDATE_DAEMON_WAS_RUNNING).unwrap_or(false)),
+                Value::Bool(
+                    crate::env_vars::strict_bool(EnvKey::CuaDriverUpdateTelemetryDaemonRunning)
+                        .unwrap_or(false),
+                ),
             ),
         ]),
         event::UPDATE_APPLY_COMPLETED => {
-            let outcome = match std::env::var(ENV_UPDATE_OUTCOME).as_deref() {
-                Ok("installed") => "installed",
-                Ok("already_current") => "already_current",
-                Ok("failed") => "failed",
+            let outcome = match EnvKey::CuaDriverUpdateTelemetryOutcome.read().as_deref() {
+                Some("installed") => "installed",
+                Some("already_current") => "already_current",
+                Some("failed") => "failed",
                 _ => return true,
             };
-            let failure_class = match std::env::var(ENV_UPDATE_FAILURE_CLASS).as_deref() {
-                Ok("none") => "none",
-                Ok("check_failed") => "check_failed",
-                Ok("installer_exit") => "installer_exit",
-                Ok("installer_launch") => "installer_launch",
+            let failure_class = match EnvKey::CuaDriverUpdateTelemetryFailureClass
+                .read()
+                .as_deref()
+            {
+                Some("none") => "none",
+                Some("check_failed") => "check_failed",
+                Some("installer_exit") => "installer_exit",
+                Some("installer_launch") => "installer_launch",
                 _ => return true,
             };
-            let elapsed = std::env::var(ENV_UPDATE_DURATION_MS)
-                .ok()
+            let elapsed = EnvKey::CuaDriverUpdateTelemetryDurationMs
+                .read()
                 .and_then(|value| value.parse::<u64>().ok())
                 .map(Duration::from_millis)
                 .unwrap_or_default();
@@ -1747,7 +1823,10 @@ pub(crate) fn run_update_event_worker_if_requested() -> bool {
                 ("failure_class", Value::String(failure_class.into())),
                 (
                     "daemon_was_running",
-                    Value::Bool(parse_env_bool(ENV_UPDATE_DAEMON_WAS_RUNNING).unwrap_or(false)),
+                    Value::Bool(
+                        crate::env_vars::strict_bool(EnvKey::CuaDriverUpdateTelemetryDaemonRunning)
+                            .unwrap_or(false),
+                    ),
                 ),
                 (
                     "duration_bucket",
@@ -1867,24 +1946,31 @@ pub(crate) fn cli_wrapped_child_env() -> &'static str {
 /// never waits on this process, so telemetry delivery cannot add network
 /// latency to one-shot commands.
 pub(crate) fn run_cli_completion_worker_if_requested() -> bool {
-    if !parse_env_bool(ENV_CLI_COMPLETION_WORKER).unwrap_or(false) {
+    if !crate::env_vars::strict_bool(EnvKey::CuaDriverCliTelemetryWorker).unwrap_or(false) {
         return false;
     }
-    let command = std::env::var(ENV_CLI_COMPLETION_COMMAND).unwrap_or_default();
-    let exit_code = std::env::var(ENV_CLI_COMPLETION_EXIT_CODE)
-        .ok()
+    let command = EnvKey::CuaDriverCliTelemetryCommand
+        .read()
+        .unwrap_or_default();
+    let exit_code = EnvKey::CuaDriverCliTelemetryExitCode
+        .read()
         .and_then(|value| value.parse::<i32>().ok())
         .unwrap_or(1);
-    let elapsed = std::env::var(ENV_CLI_COMPLETION_DURATION_MS)
-        .ok()
+    let elapsed = EnvKey::CuaDriverCliTelemetryDurationMs
+        .read()
         .and_then(|value| value.parse::<u64>().ok())
         .map(Duration::from_millis)
         .unwrap_or_default();
     let command = fixed_cli_command(&command);
-    let tool_name = crate::env_vars::var(ENV_CLI_COMPLETION_TOOL);
-    let computer_action = parse_env_bool(ENV_CLI_COMPLETION_COMPUTER_ACTION).unwrap_or(false);
-    let operation = std::env::var(ENV_CLI_COMPLETION_OPERATION).unwrap_or_default();
-    let client_kind = std::env::var(ENV_CLI_COMPLETION_CLIENT_KIND).unwrap_or_default();
+    let tool_name = crate::env_vars::read(EnvKey::CuaDriverCliTelemetryTool);
+    let computer_action =
+        crate::env_vars::strict_bool(EnvKey::CuaDriverCliTelemetryComputerAction).unwrap_or(false);
+    let operation = EnvKey::CuaDriverCliTelemetryOperation
+        .read()
+        .unwrap_or_default();
+    let client_kind = EnvKey::CuaDriverCliTelemetryClientKind
+        .read()
+        .unwrap_or_default();
     capture_cli_completed(
         command,
         tool_name.as_deref(),
@@ -1914,27 +2000,33 @@ pub(crate) fn spawn_cli_completion_worker(
     };
     let mut worker = std::process::Command::new(executable);
     worker
-        .env(ENV_CLI_COMPLETION_WORKER, "1")
-        .env(ENV_CLI_COMPLETION_COMMAND, fixed_cli_command(command))
-        .env(
-            ENV_CLI_COMPLETION_COMPUTER_ACTION,
+        .env_key(EnvKey::CuaDriverCliTelemetryWorker, "1")
+        .env_key(
+            EnvKey::CuaDriverCliTelemetryCommand,
+            fixed_cli_command(command),
+        )
+        .env_key(
+            EnvKey::CuaDriverCliTelemetryComputerAction,
             if computer_action { "1" } else { "0" },
         )
-        .env(
-            ENV_CLI_COMPLETION_OPERATION,
+        .env_key(
+            EnvKey::CuaDriverCliTelemetryOperation,
             fixed_cli_operation(command, operation),
         )
-        .env(
-            ENV_CLI_COMPLETION_CLIENT_KIND,
+        .env_key(
+            EnvKey::CuaDriverCliTelemetryClientKind,
             fixed_cli_client_kind(command, client_kind),
         )
-        .env(ENV_CLI_COMPLETION_EXIT_CODE, exit_code.to_string())
-        .env(
-            ENV_CLI_COMPLETION_DURATION_MS,
+        .env_key(EnvKey::CuaDriverCliTelemetryExitCode, exit_code.to_string())
+        .env_key(
+            EnvKey::CuaDriverCliTelemetryDurationMs,
             elapsed.as_millis().to_string(),
         );
     if let Some(tool_name) = tool_name {
-        worker.env(ENV_CLI_COMPLETION_TOOL, fixed_tool_name(tool_name));
+        worker.env_key(
+            EnvKey::CuaDriverCliTelemetryTool,
+            fixed_tool_name(tool_name),
+        );
     }
     let _ = worker
         .stdin(Stdio::null())
@@ -2529,25 +2621,15 @@ fn duration_bucket(elapsed: Duration) -> &'static str {
 }
 
 fn install_channel() -> &'static str {
-    crate::env_vars::var(ENV_INSTALL_CHANNEL)
-        .and_then(|value| normalize_install_channel(&value))
+    crate::env_vars::read(EnvKey::CuaDriverInstallChannel)
+        .and_then(|value| InstallChannel::parse(&value))
         .or_else(|| {
             marker_path(TELEMETRY_INSTALL_CHANNEL_FILE_NAME)
                 .and_then(|path| std::fs::read_to_string(path).ok())
-                .and_then(|value| normalize_install_channel(&value))
+                .and_then(|value| InstallChannel::parse(&value))
         })
-        .unwrap_or("first_run")
-}
-
-fn normalize_install_channel(value: &str) -> Option<&'static str> {
-    match value.trim() {
-        "install_script" => Some("install_script"),
-        "update_apply" => Some("update_apply"),
-        "python_package" => Some("python_package"),
-        "manual_binary" => Some("manual_binary"),
-        "first_run" => Some("first_run"),
-        _ => None,
-    }
+        .unwrap_or(InstallChannel::FirstRun)
+        .as_str()
 }
 
 fn process_session_id() -> String {
@@ -2557,15 +2639,11 @@ fn process_session_id() -> String {
 
 fn parse_env_bool(name: &str) -> Option<bool> {
     let value = crate::env_vars::var(name)?;
-    match value.trim().to_ascii_lowercase().as_str() {
-        "0" | "false" | "no" | "off" => Some(false),
-        "1" | "true" | "yes" | "on" => Some(true),
-        _ => None,
-    }
+    cua_driver_core::env_flag::parse_strict_bool(&value)
 }
 
 fn debug_enabled() -> bool {
-    parse_env_bool(ENV_TELEMETRY_DEBUG).unwrap_or(false)
+    crate::env_vars::strict_bool(EnvKey::CuaDriverRsTelemetryDebug).unwrap_or(false)
 }
 
 fn debug_log(args: std::fmt::Arguments<'_>) {
@@ -2643,27 +2721,27 @@ fn arch() -> &'static str {
 }
 
 fn is_ci() -> bool {
-    const VARIABLES: &[&str] = &[
-        "CI",
-        "CONTINUOUS_INTEGRATION",
-        "GITHUB_ACTIONS",
-        "GITLAB_CI",
-        "JENKINS_URL",
-        "CIRCLECI",
-        "BUILDKITE",
-        "TF_BUILD",
-        "TEAMCITY_VERSION",
-        "TRAVIS",
-        "APPVEYOR",
-        "BITBUCKET_BUILD_NUMBER",
-        "CODEBUILD_BUILD_ID",
-        "DRONE",
-        "HUDSON_URL",
-        "CI_NAME",
+    const VARIABLES: &[EnvKey] = &[
+        EnvKey::Ci,
+        EnvKey::ContinuousIntegration,
+        EnvKey::GithubActions,
+        EnvKey::GitlabCi,
+        EnvKey::JenkinsUrl,
+        EnvKey::Circleci,
+        EnvKey::Buildkite,
+        EnvKey::TfBuild,
+        EnvKey::TeamcityVersion,
+        EnvKey::Travis,
+        EnvKey::Appveyor,
+        EnvKey::BitbucketBuildNumber,
+        EnvKey::CodebuildBuildId,
+        EnvKey::Drone,
+        EnvKey::HudsonUrl,
+        EnvKey::CiName,
     ];
     VARIABLES
         .iter()
-        .any(|name| crate::env_vars::var_os(name).is_some())
+        .any(|key| crate::env_vars::read_os(*key).is_some())
 }
 
 #[cfg(test)]
@@ -2685,10 +2763,6 @@ mod tests {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
-    const TEST_CHILD_KIND: &str = "CUA_DRIVER_TELEMETRY_TEST_CHILD_KIND";
-    const TEST_CHILD_ROOT: &str = "CUA_DRIVER_TELEMETRY_TEST_CHILD_ROOT";
-    const TEST_CHILD_INDEX: &str = "CUA_DRIVER_TELEMETRY_TEST_CHILD_INDEX";
-    const TEST_CHILD_CANDIDATE: &str = "CUA_DRIVER_TELEMETRY_TEST_CHILD_CANDIDATE";
 
     fn with_isolated_home<R>(test: impl FnOnce(&Path) -> R) -> R {
         let root = std::env::temp_dir().join(format!("cua-telemetry-{}", uuid::Uuid::new_v4()));
@@ -2759,22 +2833,33 @@ mod tests {
             })
             .arg("--exact")
             .arg("--nocapture")
-            .env(TEST_CHILD_KIND, kind)
-            .env(TEST_CHILD_ROOT, root)
-            .env(TEST_CHILD_INDEX, index.to_string())
-            .env(TEST_CHILD_CANDIDATE, uuid::Uuid::new_v4().to_string())
+            .env_key(EnvKey::CuaDriverTelemetryTestChildKind, kind)
+            .env_key(EnvKey::CuaDriverTelemetryTestChildRoot, root)
+            .env_key(EnvKey::CuaDriverTelemetryTestChildIndex, index.to_string())
+            .env_key(
+                EnvKey::CuaDriverTelemetryTestChildCandidate,
+                uuid::Uuid::new_v4().to_string(),
+            )
             .spawn()
             .expect("spawn telemetry test child")
     }
 
     #[test]
     fn identity_process_child() {
-        if std::env::var(TEST_CHILD_KIND).ok().as_deref() != Some("identity") {
+        if EnvKey::CuaDriverTelemetryTestChildKind.read().as_deref() != Some("identity") {
             return;
         }
-        let root = PathBuf::from(std::env::var_os(TEST_CHILD_ROOT).expect("test child root"));
-        let index = std::env::var(TEST_CHILD_INDEX).expect("test child index");
-        let candidate = std::env::var(TEST_CHILD_CANDIDATE).expect("test child candidate");
+        let root = PathBuf::from(
+            EnvKey::CuaDriverTelemetryTestChildRoot
+                .read_os()
+                .expect("test child root"),
+        );
+        let index = EnvKey::CuaDriverTelemetryTestChildIndex
+            .read()
+            .expect("test child index");
+        let candidate = EnvKey::CuaDriverTelemetryTestChildCandidate
+            .read()
+            .expect("test child candidate");
         std::fs::write(root.join(format!("ready-{index}")), "1").expect("signal ready");
         assert!(wait_for_path(&root.join("go"), Duration::from_secs(15)));
         let path = marker_path(TELEMETRY_ID_FILE_NAME).expect("identity path");
@@ -2784,14 +2869,20 @@ mod tests {
 
     #[test]
     fn lifecycle_process_child() {
-        let Ok(kind) = std::env::var(TEST_CHILD_KIND) else {
+        let Some(kind) = EnvKey::CuaDriverTelemetryTestChildKind.read() else {
             return;
         };
         if !matches!(kind.as_str(), "lifecycle-winner" | "lifecycle-contender") {
             return;
         }
-        let root = PathBuf::from(std::env::var_os(TEST_CHILD_ROOT).expect("test child root"));
-        let index = std::env::var(TEST_CHILD_INDEX).expect("test child index");
+        let root = PathBuf::from(
+            EnvKey::CuaDriverTelemetryTestChildRoot
+                .read_os()
+                .expect("test child root"),
+        );
+        let index = EnvKey::CuaDriverTelemetryTestChildIndex
+            .read()
+            .expect("test child index");
         let mut call = 0usize;
         capture_install_with_poster(|payload| {
             call += 1;
@@ -2930,12 +3021,12 @@ mod tests {
     fn precedence_is_environment_then_persisted_then_default() {
         let _guard = env_lock();
         with_isolated_home(|_| {
-            assert_eq!(effective_enabled(), (true, "default"));
+            assert_eq!(effective_enabled(), (true, TelemetrySource::Default));
             set_enabled(false).unwrap();
-            assert_eq!(effective_enabled(), (false, "persisted"));
+            assert_eq!(effective_enabled(), (false, TelemetrySource::Persisted));
             let mut env = Overrides::new();
             env.set(ENV_TELEMETRY_ENABLED, "true");
-            assert_eq!(effective_enabled(), (true, "environment"));
+            assert_eq!(effective_enabled(), (true, TelemetrySource::Environment));
         });
     }
 
@@ -2943,15 +3034,18 @@ mod tests {
     fn shared_cua_switches_turn_the_driver_off() {
         let _guard = env_lock();
         with_isolated_home(|home| {
-            assert_eq!(effective_enabled(), (true, "default"));
+            assert_eq!(effective_enabled(), (true, TelemetrySource::Default));
             let mut env = Overrides::new();
             env.set("DO_NOT_TRACK", "1")
                 .set(ENV_TELEMETRY_ENABLED, "true");
-            assert_eq!(effective_enabled(), (false, "do_not_track"));
+            assert_eq!(effective_enabled(), (false, TelemetrySource::DoNotTrack));
             env.unset("DO_NOT_TRACK")
                 .unset(ENV_TELEMETRY_ENABLED)
                 .set("CUA_TELEMETRY", "0");
-            assert_eq!(effective_enabled(), (false, "environment_shared"));
+            assert_eq!(
+                effective_enabled(),
+                (false, TelemetrySource::EnvironmentShared)
+            );
             env.unset("CUA_TELEMETRY");
             let cua_home = home.join("cua-home");
             std::fs::create_dir_all(&cua_home).unwrap();
@@ -2961,10 +3055,10 @@ mod tests {
             )
             .unwrap();
             env.set("CUA_HOME", &cua_home);
-            assert_eq!(effective_enabled(), (false, "shared_config"));
+            assert_eq!(effective_enabled(), (false, TelemetrySource::SharedConfig));
             // The driver's own switch still wins over the shared file.
             env.set(ENV_TELEMETRY_ENABLED, "true");
-            assert_eq!(effective_enabled(), (true, "environment"));
+            assert_eq!(effective_enabled(), (true, TelemetrySource::Environment));
         });
     }
 

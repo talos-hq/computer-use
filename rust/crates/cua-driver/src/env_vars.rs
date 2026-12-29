@@ -11,6 +11,7 @@
 //! calling thread and the child processes it configures with
 //! [`Overrides::apply`].
 
+use cua_driver_core::env_key::EnvKey;
 use std::ffi::OsString;
 
 /// `std::env::var_os`, seen through the calling test thread's overrides.
@@ -25,6 +26,34 @@ pub(crate) fn var_os(name: &str) -> Option<OsString> {
 /// `std::env::var(name).ok()`, seen through the calling test thread's overrides.
 pub(crate) fn var(name: &str) -> Option<String> {
     var_os(name).and_then(|value| value.into_string().ok())
+}
+
+/// Typed [`EnvKey`] read as `OsString`, honoring per-thread test overrides.
+pub(crate) fn read_os(key: EnvKey) -> Option<OsString> {
+    #[cfg(test)]
+    if let Some(value) = overrides::get(key.as_str()) {
+        return value;
+    }
+    key.read_os()
+}
+
+/// Typed [`EnvKey`] read as UTF-8 `String`, honoring per-thread test overrides.
+pub(crate) fn read(key: EnvKey) -> Option<String> {
+    read_os(key).and_then(|value| value.into_string().ok())
+}
+
+/// Typed [`EnvKey`] explicit boolean parse (`1/true/yes/on` vs `0/false/no/off`).
+pub(crate) fn strict_bool(key: EnvKey) -> Option<bool> {
+    read(key)
+        .as_deref()
+        .and_then(cua_driver_core::env_flag::parse_strict_bool)
+}
+
+/// Typed [`EnvKey`] foreign boolean flag (non-empty and not explicit off).
+pub(crate) fn foreign_flag(key: EnvKey) -> bool {
+    read(key)
+        .as_deref()
+        .is_some_and(cua_driver_core::env_flag::foreign_flag_value)
 }
 
 #[cfg(test)]

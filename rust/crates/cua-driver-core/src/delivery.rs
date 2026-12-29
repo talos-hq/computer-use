@@ -89,10 +89,7 @@ pub fn brief_foreground_allowed() -> bool {
 /// Parse [`BRIEF_FOREGROUND_ENV`]: only `1`, `true`, `yes` or `on`
 /// (case-insensitive) turn it on.
 pub fn brief_foreground_flag(value: Option<&str>) -> bool {
-    matches!(
-        value.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
-        Some("1" | "true" | "yes" | "on")
-    )
+    value.is_some_and(crate::env_flag::flag_value)
 }
 
 /// The `suggestion` every background refusal carries.

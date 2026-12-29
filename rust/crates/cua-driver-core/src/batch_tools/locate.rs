@@ -1268,9 +1268,9 @@ fn selected_state(element: &Value) -> Option<bool> {
         .get("value")
         .and_then(Value::as_str)
         .and_then(|value| match value.trim().to_ascii_lowercase().as_str() {
-            "1" | "true" | "on" | "checked" => Some(true),
-            "0" | "false" | "off" | "unchecked" => Some(false),
-            _ => None,
+            "checked" => Some(true),
+            "unchecked" => Some(false),
+            other => crate::env_flag::parse_strict_bool(other),
         });
     let toggle = element
         .get("role")

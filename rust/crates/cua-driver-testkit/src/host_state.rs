@@ -60,11 +60,14 @@ const STATE_VARIABLES: &[(&str, &str)] = &[
 fn host_discovery_env() -> Vec<(&'static str, PathBuf)> {
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        let data_home = std::env::var_os("XDG_DATA_HOME")
+        let data_home = cua_driver_core::env_key::EnvKey::XdgDataHome
+            .read_os()
             .filter(|value| !value.is_empty())
             .map(PathBuf::from)
             .or_else(|| {
-                std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share"))
+                cua_driver_core::env_key::EnvKey::Home
+                    .read_os()
+                    .map(|home| PathBuf::from(home).join(".local/share"))
             });
         if let Some(data_home) = data_home {
             return vec![("XDG_DATA_HOME", data_home)];
@@ -128,7 +131,8 @@ impl IsolatedStateRoot {
     /// Point every state variable at this root. Call before applying the
     /// caller's environment so explicit caller values take precedence.
     pub(crate) fn apply(&self, command: &mut Command) {
-        command.envs(self.env());
+        use cua_driver_core::env_key::CommandEnvExt as _;
+        command.env_pairs(self.env());
     }
 }
 
@@ -142,9 +146,10 @@ pub(crate) fn apply_env(
     if let Some(root) = state_root {
         root.apply(command);
     }
+    use cua_driver_core::env_key::CommandEnvExt as _;
     for (key, value) in env {
         if *key != SHARE_HOST_STATE.0 {
-            command.env(key, value);
+            command.env_pair(key, value);
         }
     }
 }

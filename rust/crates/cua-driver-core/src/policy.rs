@@ -199,8 +199,10 @@ fn policy_sha256(path: &Path) -> Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
-fn load_configured_layer(env_name: &str) -> Result<Option<ConfiguredPolicyLayer>, String> {
-    let Some(path_os) = std::env::var_os(env_name) else {
+fn load_configured_layer(
+    key: crate::env_key::EnvKey,
+) -> Result<Option<ConfiguredPolicyLayer>, String> {
+    let Some(path_os) = key.read_os() else {
         return Ok(None);
     };
     let path = Path::new(&path_os);
@@ -229,7 +231,9 @@ fn load_configured_layer(env_name: &str) -> Result<Option<ConfiguredPolicyLayer>
 /// The file is loaded once so stdio and HTTP requests use the same immutable
 /// policy snapshot for the lifetime of the driver process.
 pub fn configured_policy() -> Result<Option<&'static PolicyEngine>, String> {
-    match CONFIGURED_POLICY.get_or_init(|| load_configured_layer(POLICY_FILE_ENV)) {
+    match CONFIGURED_POLICY
+        .get_or_init(|| load_configured_layer(crate::env_key::EnvKey::CuaDriverPolicyFile))
+    {
         Ok(policy) => Ok(policy.as_ref().map(|layer| &layer.engine)),
         Err(error) => Err(error.clone()),
     }
@@ -238,7 +242,9 @@ pub fn configured_policy() -> Result<Option<&'static PolicyEngine>, String> {
 /// Return the immutable administrator-owned ceiling. A user policy is always
 /// intersected with this layer and can never widen it.
 pub fn configured_managed_policy() -> Result<Option<&'static PolicyEngine>, String> {
-    match CONFIGURED_MANAGED_POLICY.get_or_init(|| load_configured_layer(MANAGED_POLICY_FILE_ENV)) {
+    match CONFIGURED_MANAGED_POLICY
+        .get_or_init(|| load_configured_layer(crate::env_key::EnvKey::CuaDriverManagedPolicyFile))
+    {
         Ok(policy) => Ok(policy.as_ref().map(|layer| &layer.engine)),
         Err(error) => Err(error.clone()),
     }
@@ -246,20 +252,26 @@ pub fn configured_managed_policy() -> Result<Option<&'static PolicyEngine>, Stri
 
 fn layer_sha256(
     layer: &'static OnceLock<Result<Option<ConfiguredPolicyLayer>, String>>,
-    env_name: &str,
+    key: crate::env_key::EnvKey,
 ) -> Result<Option<String>, String> {
-    match layer.get_or_init(|| load_configured_layer(env_name)) {
+    match layer.get_or_init(|| load_configured_layer(key)) {
         Ok(policy) => Ok(policy.as_ref().map(|configured| configured.sha256.clone())),
         Err(error) => Err(error.clone()),
     }
 }
 
 pub fn user_policy_sha256() -> Result<Option<String>, String> {
-    layer_sha256(&CONFIGURED_POLICY, POLICY_FILE_ENV)
+    layer_sha256(
+        &CONFIGURED_POLICY,
+        crate::env_key::EnvKey::CuaDriverPolicyFile,
+    )
 }
 
 pub fn managed_policy_sha256() -> Result<Option<String>, String> {
-    layer_sha256(&CONFIGURED_MANAGED_POLICY, MANAGED_POLICY_FILE_ENV)
+    layer_sha256(
+        &CONFIGURED_MANAGED_POLICY,
+        crate::env_key::EnvKey::CuaDriverManagedPolicyFile,
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

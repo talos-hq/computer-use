@@ -6,6 +6,7 @@
 //! Set CUA_PROXY_RECOVERY_IDLE_SECONDS=1200 for a long-idle diagnostic replay.
 //! This injects a known transport failure; it does not reproduce an unknown trigger.
 
+use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
 use cua_driver_testkit::spawn_in_job;
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
@@ -128,18 +129,18 @@ impl Process {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
-            .env(
-                "CUA_DRIVER_RS_SESSION_IDLE_TTL_SECS",
+            .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "false")
+            .env_key(
+                EnvKey::CuaDriverRsSessionIdleTtlSecs,
                 session_ttl_seconds.to_string(),
             )
-            .env("HOME", driver_home.path())
-            .env("USERPROFILE", driver_home.path())
-            .env("LOCALAPPDATA", driver_home.path())
-            .env("XDG_STATE_HOME", driver_home.path())
-            .env("CUA_DRIVER_HOME", driver_home.path())
-            .env("CUA_DRIVER_LOCAL_HOME", driver_home.path())
-            .env("CUA_DRIVER_RS_HOME", driver_home.path());
+            .env_key(EnvKey::Home, driver_home.path())
+            .env_key(EnvKey::Userprofile, driver_home.path())
+            .env_key(EnvKey::Localappdata, driver_home.path())
+            .env_key(EnvKey::XdgStateHome, driver_home.path())
+            .env_key(EnvKey::CuaDriverHome, driver_home.path())
+            .env_key(EnvKey::CuaDriverLocalHome, driver_home.path())
+            .env_key(EnvKey::CuaDriverRsHome, driver_home.path());
         Self(
             spawn_in_job(&mut command).expect("spawn source-built driver"),
             driver_home,
@@ -162,7 +163,8 @@ impl Process {
 }
 
 fn recovery_idle_seconds() -> u64 {
-    let seconds = std::env::var("CUA_PROXY_RECOVERY_IDLE_SECONDS")
+    let seconds = EnvKey::CuaProxyRecoveryIdleSeconds
+        .read()
         .map(|value| {
             value
                 .parse::<u64>()

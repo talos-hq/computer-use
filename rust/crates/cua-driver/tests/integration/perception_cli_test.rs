@@ -9,12 +9,13 @@ use serde_json::json;
 use tempfile::TempDir;
 
 fn run(home: &std::path::Path, args: &[&str]) -> Output {
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     Command::new(env!("CARGO_BIN_EXE_computer-use"))
         .args(args)
-        .env("CUA_DRIVER_RS_HOME", home)
-        .env_remove("CUA_PERCEPTION_MANIFEST")
-        .env_remove("CUA_PERCEPTION_RUNTIME")
-        .env("CUA_DRIVER_CLI_TELEMETRY_CHILD", "1")
+        .env_key(EnvKey::CuaDriverRsHome, home)
+        .env_key_remove(EnvKey::CuaPerceptionManifest)
+        .env_key_remove(EnvKey::CuaPerceptionRuntime)
+        .env_key(EnvKey::CuaDriverCliTelemetryChild, "1")
         .output()
         .expect("run cua-driver perception command")
 }

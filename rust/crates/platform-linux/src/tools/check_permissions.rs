@@ -38,12 +38,12 @@ impl Tool for CheckPermissionsTool {
         // org.a11y.Bus actually answer on it?" — the previous env-var-or-
         // /run/user heuristic false-passed exactly the headless/container case
         // (/run/user exists, but no a11y bus → empty trees). Probe for real.
-        let dbus_address = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok();
+        let dbus_address = cua_driver_core::env_key::EnvKey::DbusSessionBusAddress.read();
         let atspi_ok = tokio::task::spawn_blocking(crate::health_report::probe_a11y_bus)
             .await
             .unwrap_or(false);
 
-        let wayland_display = std::env::var("WAYLAND_DISPLAY").ok();
+        let wayland_display = cua_driver_core::env_key::EnvKey::WaylandDisplay.read();
         let atspi_status = if atspi_ok {
             match &dbus_address {
                 Some(a) => format!("✅ org.a11y.Bus reachable (DBUS_SESSION_BUS_ADDRESS={a})"),

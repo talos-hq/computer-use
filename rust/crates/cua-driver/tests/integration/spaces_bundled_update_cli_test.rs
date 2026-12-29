@@ -18,11 +18,12 @@ fn bundled_driver(root: &std::path::Path) -> std::path::PathBuf {
 }
 
 fn run(driver: &std::path::Path, home: &std::path::Path, args: &[&str]) -> Output {
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     Command::new(driver)
         .args(args)
-        .env("HOME", home)
-        .env("CUA_DRIVER_RS_HOME", home)
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+        .env_key(EnvKey::Home, home)
+        .env_key(EnvKey::CuaDriverRsHome, home)
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "0")
         .output()
         .unwrap()
 }

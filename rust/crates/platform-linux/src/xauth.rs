@@ -28,16 +28,16 @@ pub fn ensure_xauthority_discovered() {
     DONE.get_or_init(|| {
         // Already have an explicit cookie, or no X11 DISPLAY to authenticate
         // against — nothing to do.
-        if std::env::var_os("XAUTHORITY").is_some() {
+        if cua_driver_core::env_key::EnvKey::Xauthority.is_set() {
             return;
         }
-        if std::env::var_os("DISPLAY").is_none() {
+        if !cua_driver_core::env_key::EnvKey::Display.is_set() {
             return;
         }
         if let Some(auth) = discover_xauth_from_proc() {
             // SAFETY: set early at startup, before any X11 connect / worker
             // thread reads the environment.
-            std::env::set_var("XAUTHORITY", &auth);
+            cua_driver_core::env_key::EnvKey::Xauthority.set_process(&auth);
             tracing::info!(
                 target: "cua-driver",
                 "XAUTHORITY was unset; adopted the running X server's auth cookie at {auth} (#1926)"

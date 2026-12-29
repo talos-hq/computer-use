@@ -970,10 +970,12 @@ pub mod linux {
 
     impl LinuxObserver {
         pub fn new() -> Self {
-            let explicit_wayland = std::env::var("XDG_SESSION_TYPE")
+            use cua_driver_core::env_key::EnvKey;
+            let explicit_wayland = EnvKey::XdgSessionType
+                .read()
                 .map(|value| value.eq_ignore_ascii_case("wayland"))
                 .unwrap_or(false)
-                || std::env::var_os("WAYLAND_DISPLAY").is_some();
+                || EnvKey::WaylandDisplay.is_set();
             let mut probe_error = None;
             let session = if explicit_wayland {
                 if cua_compositor_available() {
@@ -988,7 +990,7 @@ pub mod linux {
                             SessionKind::Missing
                         }
                     }
-                } else if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+                } else if EnvKey::HyprlandInstanceSignature.is_set() {
                     match super::hyprland::probe() {
                         Ok(()) => SessionKind::Hyprland,
                         Err(error) => {
@@ -1001,7 +1003,7 @@ pub mod linux {
                 } else {
                     SessionKind::Missing
                 }
-            } else if std::env::var_os("DISPLAY").is_some() {
+            } else if EnvKey::Display.is_set() {
                 if x11_window_manager_ready() {
                     SessionKind::X11
                 } else {
@@ -1226,7 +1228,10 @@ pub mod linux {
     }
 
     fn sway_available() -> bool {
-        std::env::var_os("SWAYSOCK").is_some_and(|value| !value.is_empty()) && sway_tree().is_ok()
+        cua_driver_core::env_key::EnvKey::Swaysock
+            .read_os()
+            .is_some_and(|value| !value.is_empty())
+            && sway_tree().is_ok()
     }
 
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1278,8 +1283,9 @@ pub mod linux {
         use std::io::{BufRead, BufReader, Write};
         use std::os::unix::net::UnixStream;
 
-        let socket = std::env::var("CUA_INJECT_SOCKET")
-            .map_err(|_| ObserverError::new("CUA_INJECT_SOCKET is not set"))?;
+        let socket = cua_driver_core::env_key::EnvKey::CuaInjectSocket
+            .read()
+            .ok_or_else(|| ObserverError::new("CUA_INJECT_SOCKET is not set"))?;
         let stream = UnixStream::connect(&socket).map_err(|error| {
             ObserverError::new(format!("connect cua-compositor observer socket: {error}"))
         })?;
@@ -1321,7 +1327,8 @@ pub mod linux {
     }
 
     fn cua_compositor_available() -> bool {
-        std::env::var_os("CUA_INJECT_SOCKET").is_some() && cua_compositor_state(0).is_ok()
+        cua_driver_core::env_key::EnvKey::CuaInjectSocket.is_set()
+            && cua_compositor_state(0).is_ok()
     }
 
     fn cua_compositor_snapshot(target: TargetWindow) -> Result<DesktopSnapshot, ObserverError> {

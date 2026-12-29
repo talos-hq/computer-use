@@ -132,10 +132,12 @@ fn calibrate_io(io: &mut impl CalibrationIo) -> Result<(), String> {
 
 #[cfg(target_os = "linux")]
 pub(super) fn is_session() -> bool {
-    (super::is_wayland_session() || std::env::var_os("WAYLAND_DISPLAY").is_some())
-        && (std::env::var("CUA_E2E_WAYLAND_SESSION")
-            .is_ok_and(|session| session.eq_ignore_ascii_case("hyprland"))
-            || std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some())
+    use cua_driver_core::env_key::EnvKey;
+    (super::is_wayland_session() || EnvKey::WaylandDisplay.is_set())
+        && (EnvKey::CuaE2eWaylandSession
+            .read()
+            .is_some_and(|session| session.eq_ignore_ascii_case("hyprland"))
+            || EnvKey::HyprlandInstanceSignature.is_set())
 }
 
 #[cfg(target_os = "linux")]

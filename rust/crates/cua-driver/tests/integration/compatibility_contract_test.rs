@@ -99,12 +99,13 @@ fn prime_agent_connection_guidance_uses_the_skill_and_cli_path() {
     // `mcp-config --client` installs the skill pack for that agent by default,
     // so this run gets a throwaway home instead of the developer's own.
     let home = tempfile::tempdir().expect("throwaway home");
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     let output = Command::new(env!("CARGO_BIN_EXE_computer-use"))
         .args(["mcp-config", "--client", "prime-agent"])
-        .env("HOME", home.path())
-        .env("USERPROFILE", home.path())
-        .env("CUA_DRIVER_RS_HOME", home.path().join("driver"))
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+        .env_key(EnvKey::Home, home.path())
+        .env_key(EnvKey::Userprofile, home.path())
+        .env_key(EnvKey::CuaDriverRsHome, home.path().join("driver"))
+        .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "0")
         .output()
         .expect("run Prime Agent connection guidance");
 

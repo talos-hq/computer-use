@@ -52,6 +52,11 @@ def get_binary_path() -> Path:
     return binary_path
 
 
+def handle_keyboard_interrupt() -> int:
+    """Convert a top-level CLI SIGINT into POSIX exit code 130."""
+    return 130
+
+
 def run_cua_driver(args: Optional[list[str]] = None) -> int:
     """Execute cua-driver binary with stdio passthrough.
 
@@ -87,7 +92,7 @@ def run_cua_driver(args: Optional[list[str]] = None) -> int:
         return result.returncode
     except KeyboardInterrupt:
         # Standard SIGINT exit code
-        return 130
+        return handle_keyboard_interrupt()
     except Exception as e:
         print(f"Error executing cua-driver: {e}", file=sys.stderr)
         return 1

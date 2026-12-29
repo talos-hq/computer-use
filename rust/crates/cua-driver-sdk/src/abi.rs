@@ -11,14 +11,9 @@
 use crate::runtime::{DriverRuntime, RuntimeCreateError, RuntimeOptions, RuntimeSession};
 use crate::{DriverError, DriverMetadata};
 use cua_driver_core::{
-    authorization::{
-        PermissionMode, DANGEROUS_BYPASS_ENV, DISABLE_UNRESTRICTED_ENV, PERMISSION_MODE_ENV,
-    },
+    authorization::PermissionMode,
     session_authorization::{DelegatedSessionRequest, SessionModeCeiling},
-    session_manifest::{
-        load_manifest, CAPABILITY_MANIFEST_APPROVED_ENV, CAPABILITY_MANIFEST_FILE_ENV,
-        SESSION_POLICY_APPROVED_ENV, SESSION_POLICY_FILE_ENV,
-    },
+    session_manifest::load_manifest,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -218,8 +213,8 @@ fn validate_explicit_authorization_sources(
             format!("configured policy is invalid: {error}"),
         )
     })?;
-    if std::env::var_os(PERMISSION_MODE_ENV).is_some()
-        || std::env::var_os(DANGEROUS_BYPASS_ENV).is_some()
+    if cua_driver_core::env_key::EnvKey::CuaDriverPermissionMode.is_set()
+        || cua_driver_core::env_key::EnvKey::CuaDriverDangerouslyBypassApprovals.is_set()
     {
         let compatibility_mode =
             cua_driver_core::authorization::configured_permission_mode().map_err(|error| {
@@ -245,7 +240,7 @@ fn validate_explicit_authorization_sources(
     if authorization
         .allowed_modes
         .contains(&PermissionMode::Unrestricted)
-        && environment_flag(DISABLE_UNRESTRICTED_ENV)
+        && cua_driver_core::env_key::EnvKey::CuaDriverDisableUnrestricted.flag()
     {
         return Err(AbiFailure::new(
             CuaDriverStatus::InvalidArgument,
@@ -253,8 +248,10 @@ fn validate_explicit_authorization_sources(
         ));
     }
 
-    let capability_environment_manifest = std::env::var_os(CAPABILITY_MANIFEST_FILE_ENV);
-    let legacy_environment_manifest = std::env::var_os(SESSION_POLICY_FILE_ENV);
+    let capability_environment_manifest =
+        cua_driver_core::env_key::EnvKey::CuaDriverCapabilityManifestFile.read_os();
+    let legacy_environment_manifest =
+        cua_driver_core::env_key::EnvKey::CuaDriverSessionPolicyFile.read_os();
     if capability_environment_manifest.is_some()
         && legacy_environment_manifest.is_some()
         && capability_environment_manifest != legacy_environment_manifest
@@ -302,8 +299,8 @@ fn validate_explicit_authorization_sources(
                 "explicit compatibility capability manifest conflicts with the trusted environment path",
             ));
         }
-    } else if (environment_flag(CAPABILITY_MANIFEST_APPROVED_ENV)
-        || environment_flag(SESSION_POLICY_APPROVED_ENV))
+    } else if (cua_driver_core::env_key::EnvKey::CuaDriverCapabilityManifestApproved.flag()
+        || cua_driver_core::env_key::EnvKey::CuaDriverSessionPolicyApproved.flag())
         && authorization.capability_manifest_path()?.is_none()
     {
         return Err(AbiFailure::new(
@@ -341,10 +338,6 @@ fn runtime_options_from_abi(options: AbiDriverOptions) -> Result<RuntimeOptions,
         }
         None => Ok(RuntimeOptions::embedded(options.claude_code_compatibility)),
     }
-}
-
-fn environment_flag(name: &str) -> bool {
-    std::env::var(name).is_ok_and(|value| cua_driver_core::env_flag::flag_value(&value))
 }
 
 #[derive(Debug, Deserialize)]

@@ -1810,7 +1810,7 @@ fn plan_keys(
 fn x11_app_may_have_focus() -> bool {
     const ANSWER_WITHIN: Duration = Duration::from_millis(250);
     static PROBING: AtomicBool = AtomicBool::new(false);
-    if std::env::var_os("DISPLAY").is_none() && !x11_socket_exists() {
+    if !cua_driver_core::env_key::EnvKey::Display.is_set() && !x11_socket_exists() {
         return false;
     }
     if PROBING.swap(true, Ordering::AcqRel) {

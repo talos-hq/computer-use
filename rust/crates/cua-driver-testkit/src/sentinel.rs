@@ -82,24 +82,25 @@ impl ForegroundSentinel {
             .and_then(|listener| listener.local_addr())
             .map_err(|error| format!("allocate sentinel CDP port: {error}"))?
             .port();
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         let mut command = Command::new(&electron.path);
         command
             .args(&electron.args)
-            .env("CUA_E2E_SENTINEL", "1")
-            .env("CUA_E2E_SENTINEL_JOURNAL", &journal_path)
-            .env(
-                "CUA_E2E_SENTINEL_CONTROL",
+            .env_key(EnvKey::CuaE2eSentinel, "1")
+            .env_key(EnvKey::CuaE2eSentinelJournal, &journal_path)
+            .env_key(
+                EnvKey::CuaE2eSentinelControl,
                 journal_path.with_extension("control.json"),
             )
-            .env("CUA_E2E_USER_DATA_DIR", user_data.path())
-            .env("CUA_ELECTRON_CDP_PORT", cdp_port.to_string())
+            .env_key(EnvKey::CuaE2eUserDataDir, user_data.path())
+            .env_key(EnvKey::CuaElectronCdpPort, cdp_port.to_string())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         // Only the niri observer reads the fullscreen state file, so other
         // platforms never pay for the sentinel rewriting it every tick.
         #[cfg(target_os = "linux")]
-        command.env(
-            "CUA_E2E_SENTINEL_STATE",
+        command.env_key(
+            EnvKey::CuaE2eSentinelState,
             user_data.path().join("sentinel-state.json"),
         );
         let child = spawn_in_job(&mut command)
@@ -265,8 +266,9 @@ impl ForegroundSentinel {
         wait_for_event(&self.journal_path, "heartbeat", SENTINEL_TICK_LIVENESS)?;
         reset_journal(&self.journal_path)?;
 
-        let canary_key = if std::env::var("CUA_E2E_WAYLAND_SESSION")
-            .is_ok_and(|session| session == "cua-compositor")
+        let canary_key = if cua_driver_core::env_key::EnvKey::CuaE2eWaylandSession
+            .read()
+            .is_some_and(|session| session == "cua-compositor")
         {
             // The intentionally small injection protocol exposes navigation
             // and control keys, not printable letters. Space still exercises
@@ -536,8 +538,9 @@ fn wait_for_event(path: &std::path::Path, kind: &str, timeout: Duration) -> Resu
 
 fn is_wayland_session() -> bool {
     cfg!(target_os = "linux")
-        && std::env::var("XDG_SESSION_TYPE")
-            .is_ok_and(|session| session.eq_ignore_ascii_case("wayland"))
+        && cua_driver_core::env_key::EnvKey::XdgSessionType
+            .read()
+            .is_some_and(|session| session.eq_ignore_ascii_case("wayland"))
 }
 
 fn activate_and_drain_setup_click(
@@ -676,7 +679,9 @@ fn focus_macos_sentinel_contents(
 #[cfg(target_os = "linux")]
 fn focus_sway_target(driver: &mut impl Driver, target: TargetWindow) -> Result<(), String> {
     let is_sway = is_wayland_session()
-        && std::env::var("CUA_E2E_WAYLAND_SESSION").is_ok_and(|session| session == "sway");
+        && cua_driver_core::env_key::EnvKey::CuaE2eWaylandSession
+            .read()
+            .is_some_and(|session| session == "sway");
     if !is_sway {
         return Ok(());
     }
@@ -722,7 +727,9 @@ fn assert_niri_transient_focus_detected(
 #[cfg(target_os = "linux")]
 fn is_niri_session() -> bool {
     is_wayland_session()
-        && std::env::var("CUA_E2E_WAYLAND_SESSION").is_ok_and(|session| session == "niri")
+        && cua_driver_core::env_key::EnvKey::CuaE2eWaylandSession
+            .read()
+            .is_some_and(|session| session == "niri")
 }
 
 /// niri shows a focused floating window above the fullscreen sentinel, so the
@@ -742,7 +749,9 @@ fn set_sway_fullscreen(
     enabled: bool,
 ) -> Result<(), String> {
     let is_sway = is_wayland_session()
-        && std::env::var("CUA_E2E_WAYLAND_SESSION").is_ok_and(|session| session == "sway");
+        && cua_driver_core::env_key::EnvKey::CuaE2eWaylandSession
+            .read()
+            .is_some_and(|session| session == "sway");
     if !is_sway {
         return Ok(());
     }
@@ -892,7 +901,7 @@ fn run_sway_container_command(con_id: i64, command: &[&str], purpose: &str) -> R
             String::from_utf8_lossy(&output.stderr).trim(),
         ))
     } else {
-        if std::env::var_os("CUA_E2E_DEBUG_SWAY").is_some() {
+        if cua_driver_core::env_key::EnvKey::CuaE2eDebugSway.is_set() {
             let tree = read_sway_tree()?;
             let mut rows = Vec::new();
             collect_sway_debug_rows(&tree, &mut rows);

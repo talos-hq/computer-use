@@ -351,12 +351,14 @@ Register-ScheduledTask -Force -TaskName $env:CUA_DRIVER_AS_TASK -Action $action 
         // already-elevated context (install.ps1's self-elevated child shell,
         // or a user running cua-driver autostart enable from an admin
         // PowerShell). Pass the binary path via env var so the script
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
+
         // doesn't need shell-quoting acrobatics for paths with spaces.
         let out = Command::new("powershell")
             .args(["-NoProfile", "-NonInteractive", "-Command", REGISTER_PS])
-            .env("CUA_DRIVER_AS_EXE", exe)
-            .env("CUA_DRIVER_AS_TASK", task_name())
-            .env("CUA_DRIVER_AS_CLI", crate::bundle::cli_name())
+            .env_key(EnvKey::CuaDriverAsExe, exe)
+            .env_key(EnvKey::CuaDriverAsTask, task_name())
+            .env_key(EnvKey::CuaDriverAsCli, crate::bundle::cli_name())
             .output()
             .map_err(|e| anyhow!("failed to invoke powershell: {e}"))?;
         if out.status.success() {
@@ -692,7 +694,8 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn child_reports_current_exe_for_junction_probe() {
-        let Ok(output_path) = std::env::var("CUA_CURRENT_EXE_PROBE_OUTPUT") else {
+        let Some(output_path) = cua_driver_core::env_key::EnvKey::CuaCurrentExeProbeOutput.read()
+        else {
             return;
         };
         std::fs::write(output_path, current_exe_for_autostart().unwrap()).unwrap();
@@ -733,13 +736,17 @@ mod tests {
 
         let visible_exe = visible.join(exe_name);
         let probe_output = temp.path().join("current-exe.txt");
+        use cua_driver_core::env_key::CommandEnvExt as _;
         let child = Command::new(&visible_exe)
             .args([
                 "--exact",
                 "autostart::tests::child_reports_current_exe_for_junction_probe",
                 "--nocapture",
             ])
-            .env("CUA_CURRENT_EXE_PROBE_OUTPUT", &probe_output)
+            .env_key(
+                cua_driver_core::env_key::EnvKey::CuaCurrentExeProbeOutput,
+                &probe_output,
+            )
             .output()
             .unwrap();
         assert!(

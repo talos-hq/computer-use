@@ -305,7 +305,11 @@ enum InputProtocol {
 }
 
 fn protocol() -> InputProtocol {
-    if std::env::var("CUA_DRIVER_EXPERIMENTAL_HYPRLAND_INPUT").as_deref() == Ok("1") {
+    if cua_driver_core::env_key::EnvKey::CuaDriverExperimentalHyprlandInput
+        .read()
+        .as_deref()
+        == Some("1")
+    {
         InputProtocol::Experiment
     } else {
         InputProtocol::Production
@@ -393,10 +397,15 @@ struct Client {
 }
 
 fn socket_path(lane: usize) -> Result<PathBuf> {
-    let runtime =
-        PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR").context("missing XDG_RUNTIME_DIR")?);
-    let signature =
-        std::env::var("HYPRLAND_INSTANCE_SIGNATURE").context("missing Hyprland instance")?;
+    use cua_driver_core::env_key::EnvKey;
+    let runtime = PathBuf::from(
+        EnvKey::XdgRuntimeDir
+            .read_os()
+            .context("missing XDG_RUNTIME_DIR")?,
+    );
+    let signature = EnvKey::HyprlandInstanceSignature
+        .read()
+        .context("missing Hyprland instance")?;
     ensure!(runtime.is_absolute(), "XDG_RUNTIME_DIR must be absolute");
     ensure!(
         !signature.is_empty()

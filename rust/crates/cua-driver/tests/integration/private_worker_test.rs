@@ -140,11 +140,16 @@ async fn private_worker_owns_the_macos_cursor_overlay_facility() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn private_worker_inherits_the_interactive_linux_display_scope() {
-    if std::env::var("CUA_REQUIRE_GUI").as_deref() != Ok("1") {
+    use cua_driver_core::env_key::EnvKey;
+    if EnvKey::CuaRequireGui.read().as_deref() != Some("1") {
         return;
     }
-    let has_x11 = std::env::var("DISPLAY").is_ok_and(|display| !display.is_empty());
-    let has_wayland = std::env::var("WAYLAND_DISPLAY").is_ok_and(|display| !display.is_empty());
+    let has_x11 = EnvKey::Display
+        .read()
+        .is_some_and(|display| !display.is_empty());
+    let has_wayland = EnvKey::WaylandDisplay
+        .read()
+        .is_some_and(|display| !display.is_empty());
     assert!(
         has_x11 || has_wayland,
         "canonical GUI E2E requires DISPLAY or WAYLAND_DISPLAY"
@@ -313,6 +318,7 @@ async fn embedded_service_binds_authority_to_the_original_host_connection() {
         .unwrap();
     assert_ne!(result.error_code.as_deref(), Some("permission_denied"));
 
+    use cua_driver_core::env_key::CommandEnvExt as _;
     let child = std::process::Command::new(std::env::current_exe().unwrap())
         .args([
             "--ignored",
@@ -320,8 +326,8 @@ async fn embedded_service_binds_authority_to_the_original_host_connection() {
             "private_worker_test::service_untrusted_child_probe",
             "--nocapture",
         ])
-        .env(
-            "CUA_DRIVER_TEST_TRUSTED_SERVICE_SOCKET",
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverTestTrustedServiceSocket,
             driver.socket_path(),
         )
         .status()
@@ -338,7 +344,9 @@ async fn embedded_service_binds_authority_to_the_original_host_connection() {
 #[test]
 #[ignore = "subprocess-only trusted-service authentication probe"]
 fn service_untrusted_child_probe() {
-    let socket = std::env::var("CUA_DRIVER_TEST_TRUSTED_SERVICE_SOCKET").unwrap();
+    let socket = cua_driver_core::env_key::EnvKey::CuaDriverTestTrustedServiceSocket
+        .read()
+        .unwrap();
     let driver = cua_driver_sdk::CuaDriver::connect(Some(socket)).unwrap();
     let result = driver.create_trusted_session(TrustedSessionOptions {
         public_session: "forged-service-session".into(),

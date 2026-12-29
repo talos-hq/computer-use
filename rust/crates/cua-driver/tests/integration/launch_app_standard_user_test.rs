@@ -86,9 +86,13 @@ fn integrity_rid(process: Handle) -> u32 {
 }
 
 fn ping() -> PathBuf {
-    PathBuf::from(std::env::var_os("SystemRoot").expect("SystemRoot"))
-        .join("System32")
-        .join("PING.EXE")
+    PathBuf::from(
+        cua_driver_core::env_key::EnvKey::SystemRoot
+            .read_os()
+            .expect("SystemRoot"),
+    )
+    .join("System32")
+    .join("PING.EXE")
 }
 
 #[test]

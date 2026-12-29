@@ -7,8 +7,6 @@ use cua_driver_sdk::{
     ConfiguredDriverOptions, CuaDriver, RuntimeAuthorizationOptions, SessionPermissionMode,
 };
 
-const PROBE_ENV: &str = "CUA_DRIVER_SDK_CONFIGURATION_PROBE";
-
 fn options(allowed_modes: Vec<SessionPermissionMode>) -> ConfiguredDriverOptions {
     ConfiguredDriverOptions {
         claude_code_compatibility: false,
@@ -26,7 +24,7 @@ fn options(allowed_modes: Vec<SessionPermissionMode>) -> ConfiguredDriverOptions
 
 #[test]
 fn child_configuration_probe() {
-    let Ok(case) = std::env::var(PROBE_ENV) else {
+    let Some(case) = cua_driver_core::env_key::EnvKey::CuaDriverSdkConfigurationProbe.read() else {
         return;
     };
     let result = match case.as_str() {
@@ -55,18 +53,19 @@ fn child_configuration_probe() {
 
 fn run_probe(case: &str, environment: &[(&str, &str)]) {
     let mut command = Command::new(std::env::current_exe().expect("current test executable"));
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     command
         .args(["--exact", "child_configuration_probe", "--nocapture"])
-        .env(PROBE_ENV, case)
-        .env_remove("CUA_DRIVER_PERMISSION_MODE")
-        .env_remove("CUA_DRIVER_DANGEROUSLY_BYPASS_APPROVALS")
-        .env_remove("CUA_DRIVER_DISABLE_UNRESTRICTED")
-        .env_remove("CUA_DRIVER_CAPABILITY_MANIFEST_FILE")
-        .env_remove("CUA_DRIVER_CAPABILITY_MANIFEST_APPROVED")
-        .env_remove("CUA_DRIVER_SESSION_POLICY_FILE")
-        .env_remove("CUA_DRIVER_SESSION_POLICY_APPROVED");
+        .env_key(EnvKey::CuaDriverSdkConfigurationProbe, case)
+        .env_key_remove(EnvKey::CuaDriverPermissionMode)
+        .env_key_remove(EnvKey::CuaDriverDangerouslyBypassApprovals)
+        .env_key_remove(EnvKey::CuaDriverDisableUnrestricted)
+        .env_key_remove(EnvKey::CuaDriverCapabilityManifestFile)
+        .env_key_remove(EnvKey::CuaDriverCapabilityManifestApproved)
+        .env_key_remove(EnvKey::CuaDriverSessionPolicyFile)
+        .env_key_remove(EnvKey::CuaDriverSessionPolicyApproved);
     for (name, value) in environment {
-        command.env(name, value);
+        command.env_pair(name, value);
     }
     let output = command.output().expect("run configuration probe");
     assert!(

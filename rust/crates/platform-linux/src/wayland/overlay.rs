@@ -642,7 +642,7 @@ fn output_frame(state: &OverlayState) -> Option<ScreenFrame> {
 }
 
 fn dbg(msg: &str) {
-    if std::env::var_os("CUA_OVERLAY_DEBUG").is_some() {
+    if cua_driver_core::env_key::EnvKey::CuaOverlayDebug.is_set() {
         eprintln!("[cua-overlay-wl] {msg}");
     }
 }
@@ -1291,7 +1291,7 @@ fn redraw_output(
     // layer-shell visibility on a new compositor — the gradient arrow is
     // small at native scale and easy to miss in a screenshot, while the
     // magenta block is impossible to miss.
-    if std::env::var_os("CUA_OVERLAY_DEBUG").is_some() {
+    if cua_driver_core::env_key::EnvKey::CuaOverlayDebug.is_set() {
         for &(cursor_x, cursor_y) in &painted_positions {
             let cx = (cursor_x - f64::from(layout.origin_x)) as i32;
             let cy = (cursor_y - f64::from(layout.origin_y)) as i32;

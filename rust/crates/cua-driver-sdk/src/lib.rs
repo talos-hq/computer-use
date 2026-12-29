@@ -2776,7 +2776,11 @@ mod tests {
             "transport-visible labels must never become process-global activity keys"
         );
 
-        if std::env::var("CUA_REQUIRE_GUI").as_deref() == Ok("1") {
+        if cua_driver_core::env_key::EnvKey::CuaRequireGui
+            .read()
+            .as_deref()
+            == Some("1")
+        {
             let standard_windows = first_session
                 .call_tool("list_windows".into(), "{}".into())
                 .await
@@ -2845,7 +2849,11 @@ mod tests {
         let recording: Value =
             serde_json::from_str(recording_state.structured_json.as_deref().unwrap()).unwrap();
         assert_eq!(recording["enabled"], true);
-        if std::env::var("CUA_REQUIRE_GUI").as_deref() == Ok("1") {
+        if cua_driver_core::env_key::EnvKey::CuaRequireGui
+            .read()
+            .as_deref()
+            == Some("1")
+        {
             let windows_after_other_shutdown = second_session
                 .call_tool("list_windows".into(), "{}".into())
                 .await

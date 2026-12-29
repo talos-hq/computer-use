@@ -9,6 +9,13 @@ import json
 import re
 import zipfile
 from pathlib import Path
+from typing import TypedDict
+
+
+class PayloadPinWire(TypedDict):
+    archive: str
+    binary: str
+    sha256: str
 
 PROJECT = "clud_computer_use"
 HERE = Path(__file__).resolve().parent
@@ -25,7 +32,7 @@ def digest(data: bytes) -> str:
     return base64.urlsafe_b64encode(hashlib.sha256(data).digest()).decode().rstrip("=")
 
 
-def wheel(version: str, assets: Path, output: Path, suffix: str, platform: str, hashes: dict) -> Path:
+def wheel(version: str, assets: Path, output: Path, suffix: str, platform: str, hashes: dict[str, str]) -> Path:
     filename = f"computer-use-{version}-{suffix}"
     payload = (assets / filename).read_bytes()
     sha256 = hashlib.sha256(payload).hexdigest()
@@ -40,11 +47,10 @@ def wheel(version: str, assets: Path, output: Path, suffix: str, platform: str, 
 
     tag = f"py3-none-{platform}"
     info = f"{PROJECT}-{version}.dist-info"
+    pin_wire: PayloadPinWire = {"archive": filename, "binary": binary, "sha256": sha256}
     entries = {
         f"{PROJECT}/__init__.py": (HERE / "launcher.py").read_bytes(),
-        f"{PROJECT}/payload.json": json.dumps(
-            {"archive": filename, "binary": binary, "sha256": sha256}
-        ).encode(),
+        f"{PROJECT}/payload.json": json.dumps(pin_wire).encode(),
         f"{PROJECT}/{filename}": payload,
         f"{info}/METADATA": (
             f"Metadata-Version: 2.4\nName: clud-computer-use\nVersion: {version}\n"

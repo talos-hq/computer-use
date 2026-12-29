@@ -524,25 +524,31 @@ impl Drop for ManagedBrowser {
 pub(crate) type ManagedBrowsers = Mutex<Vec<ManagedBrowser>>;
 
 fn profile_root() -> Result<PathBuf, BrowserRefusal> {
-    if let Some(root) = std::env::var_os("CUA_DRIVER_BROWSER_PROFILE_ROOT") {
+    if let Some(root) = crate::env_key::EnvKey::CuaDriverBrowserProfileRoot.read_os() {
         return Ok(PathBuf::from(root));
     }
     #[cfg(target_os = "windows")]
-    let root = std::env::var_os("LOCALAPPDATA")
+    let root = crate::env_key::EnvKey::Localappdata
+        .read_os()
         .map(PathBuf::from)
         .map(|path| path.join("CuaDriver").join("BrowserProfiles"));
     #[cfg(target_os = "macos")]
-    let root = std::env::var_os("HOME").map(PathBuf::from).map(|path| {
-        path.join("Library")
-            .join("Application Support")
-            .join("CuaDriver")
-            .join("BrowserProfiles")
-    });
+    let root = crate::env_key::EnvKey::Home
+        .read_os()
+        .map(PathBuf::from)
+        .map(|path| {
+            path.join("Library")
+                .join("Application Support")
+                .join("CuaDriver")
+                .join("BrowserProfiles")
+        });
     #[cfg(all(unix, not(target_os = "macos")))]
-    let root = std::env::var_os("XDG_STATE_HOME")
+    let root = crate::env_key::EnvKey::XdgStateHome
+        .read_os()
         .map(PathBuf::from)
         .or_else(|| {
-            std::env::var_os("HOME")
+            crate::env_key::EnvKey::Home
+                .read_os()
                 .map(PathBuf::from)
                 .map(|path| path.join(".local").join("state"))
         })
@@ -862,16 +868,17 @@ fn isolated_browser_command(executable: &str, profile: &Path, managed_extensions
         .arg("--window-size=900,640");
     #[cfg(target_os = "linux")]
     {
-        let native_wayland = std::env::var("XDG_SESSION_TYPE")
-            .is_ok_and(|session| session.eq_ignore_ascii_case("wayland"))
-            && std::env::var_os("WAYLAND_DISPLAY").is_some()
-            && std::env::var_os("DISPLAY").is_none();
+        let native_wayland = crate::env_key::EnvKey::XdgSessionType
+            .read()
+            .is_some_and(|session| session.eq_ignore_ascii_case("wayland"))
+            && crate::env_key::EnvKey::WaylandDisplay.is_set()
+            && !crate::env_key::EnvKey::Display.is_set();
         let sandbox = linux_browser_sandbox(|name| std::env::var(name).ok());
         configure_linux_isolated_browser_command(&mut command, native_wayland, sandbox);
     }
     #[cfg(target_os = "macos")]
     configure_macos_isolated_browser_command(&mut command);
-    let stderr = if std::env::var_os("CUA_E2E_BROWSER_STDERR").is_some() {
+    let stderr = if crate::env_key::EnvKey::CuaE2eBrowserStderr.is_set() {
         Stdio::inherit()
     } else {
         Stdio::null()

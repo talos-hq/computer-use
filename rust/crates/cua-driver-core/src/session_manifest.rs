@@ -770,8 +770,8 @@ pub fn configured_capability_manifest() -> Result<Option<&'static SessionManifes
 }
 
 pub fn capability_manifest_configured() -> bool {
-    std::env::var_os(CAPABILITY_MANIFEST_FILE_ENV).is_some()
-        || std::env::var_os(SESSION_POLICY_FILE_ENV).is_some()
+    crate::env_key::EnvKey::CuaDriverCapabilityManifestFile.is_set()
+        || crate::env_key::EnvKey::CuaDriverSessionPolicyFile.is_set()
 }
 
 pub fn capability_manifest_approved() -> bool {
@@ -784,8 +784,8 @@ pub fn capability_manifest_approved() -> bool {
 }
 
 fn load_configured_manifest() -> Result<Option<SessionManifest>, String> {
-    let capability_path = std::env::var_os(CAPABILITY_MANIFEST_FILE_ENV);
-    let legacy_path = std::env::var_os(SESSION_POLICY_FILE_ENV);
+    let capability_path = crate::env_key::EnvKey::CuaDriverCapabilityManifestFile.read_os();
+    let legacy_path = crate::env_key::EnvKey::CuaDriverSessionPolicyFile.read_os();
     if capability_path.is_some() && legacy_path.is_some() && capability_path != legacy_path {
         return Err(format!(
             "{CAPABILITY_MANIFEST_FILE_ENV} conflicts with deprecated {SESSION_POLICY_FILE_ENV}"

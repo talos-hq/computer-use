@@ -348,7 +348,7 @@ pub fn find_ffmpeg() -> Option<PathBuf> {
 
     #[cfg(target_os = "windows")]
     {
-        if let Ok(local_appdata) = std::env::var("LOCALAPPDATA") {
+        if let Some(local_appdata) = crate::env_key::EnvKey::Localappdata.read() {
             let pkg_root = PathBuf::from(local_appdata).join("Microsoft/WinGet/Packages");
             if let Ok(entries) = std::fs::read_dir(&pkg_root) {
                 for e in entries.flatten() {
@@ -428,13 +428,18 @@ fn platform_input_args(cmd: &mut Command) {
 
     #[cfg(target_os = "linux")]
     {
-        let display = std::env::var("DISPLAY").unwrap_or_else(|_| ":0.0".into());
+        let display = crate::env_key::EnvKey::Display
+            .read()
+            .unwrap_or_else(|| ":0.0".into());
         // x11grab draws the real X pointer by default. When the synthetic agent
         // cursor is the actor (the usual case for a recorded run), the real
         // pointer is just noise — set CUA_DRIVER_RS_DRAW_SYSTEM_CURSOR=0 to
         // suppress it so only the agent cursor appears.
-        let draw_mouse = match std::env::var("CUA_DRIVER_RS_DRAW_SYSTEM_CURSOR").as_deref() {
-            Ok("0") => "0",
+        let draw_mouse = match crate::env_key::EnvKey::CuaDriverRsDrawSystemCursor
+            .read()
+            .as_deref()
+        {
+            Some("0") => "0",
             _ => "1",
         };
         cmd.arg("-f")

@@ -420,7 +420,11 @@ fn default_user_data_dir(product: BrowserProduct, environ: &[u8]) -> Option<Path
     let config_home = match var(b"XDG_CONFIG_HOME") {
         Some(path) => path,
         None => var(b"HOME")
-            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))?
+            .or_else(|| {
+                cua_driver_core::env_key::EnvKey::Home
+                    .read_os()
+                    .map(PathBuf::from)
+            })?
             .join(".config"),
     };
     Some(config_home.join(relative))

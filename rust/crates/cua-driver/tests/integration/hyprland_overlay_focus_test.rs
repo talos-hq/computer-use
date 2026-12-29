@@ -8,6 +8,7 @@
 //! Run under the shared desktop lock:
 //! `flock /tmp/cua-hyprland-live.lock -c '<cargo test command>'`.
 
+use cua_driver_core::env_key::CommandEnvExt as _;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::os::unix::net::UnixStream;
@@ -79,9 +80,12 @@ struct FocusEvents {
 
 impl FocusEvents {
     fn subscribe() -> Self {
-        let runtime = std::env::var_os("XDG_RUNTIME_DIR").expect("XDG_RUNTIME_DIR");
-        let signature =
-            std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").expect("HYPRLAND_INSTANCE_SIGNATURE");
+        let runtime = cua_driver_core::env_key::EnvKey::XdgRuntimeDir
+            .read_os()
+            .expect("XDG_RUNTIME_DIR");
+        let signature = cua_driver_core::env_key::EnvKey::HyprlandInstanceSignature
+            .read_os()
+            .expect("HYPRLAND_INSTANCE_SIGNATURE");
         let path = PathBuf::from(runtime)
             .join("hypr")
             .join(signature)
@@ -232,7 +236,7 @@ fn shutdown(child: &mut Child, socket: &Path, before: &HyprState) {
 #[ignore]
 fn native_overlay_never_maps_an_active_hyprland_client() {
     assert!(
-        std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some(),
+        cua_driver_core::env_key::EnvKey::HyprlandInstanceSignature.is_set(),
         "live Hyprland session required"
     );
     let version = hypr_version();
@@ -250,10 +254,16 @@ fn native_overlay_never_maps_an_active_hyprland_client() {
         .args(["serve", "--socket"])
         .arg(&socket)
         .args(["--no-permissions-gate", "--dangerously-bypass-approvals"])
-        .envs(state.env())
-        .env("CUA_DRIVER_RS_ENABLE_WAYLAND", "1")
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
-        .env("CUA_OVERLAY_DEBUG", "1")
+        .env_pairs(state.env())
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverRsEnableWayland,
+            "1",
+        )
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverRsTelemetryEnabled,
+            "false",
+        )
+        .env_key(cua_driver_core::env_key::EnvKey::CuaOverlayDebug, "1")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

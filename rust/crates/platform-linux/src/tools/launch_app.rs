@@ -3,6 +3,7 @@
 
 use async_trait::async_trait;
 use cua_driver_core::{
+    env_key::CommandEnvExt as _,
     protocol::ToolResult,
     tool::{Tool, ToolDef},
 };
@@ -36,8 +37,8 @@ fn spawn_launch_command(cmd: &str, additional_arguments: &[String]) -> std::io::
         // Enable accessibility for this child without toggling GNOME's global
         // ScreenReaderEnabled setting (which can launch Orca). Native
         // toolkits ignore these when they do not need them.
-        .env("ACCESSIBILITY_ENABLED", "1")
-        .env("NO_AT_BRIDGE", "0");
+        .env_key(cua_driver_core::env_key::EnvKey::AccessibilityEnabled, "1")
+        .env_key(cua_driver_core::env_key::EnvKey::NoAtBridge, "0");
     if chromium_family_program(prog)
         && !rest
             .iter()

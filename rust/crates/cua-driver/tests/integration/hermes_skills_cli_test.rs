@@ -23,11 +23,12 @@ mod unix {
         fs::write(local_skill.join("SKILL.md"), "# test\n").expect("write test skill");
         symlink(&local_skill, &hermes_link).expect("link test skill into Hermes");
 
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         let status = Command::new(env!("CARGO_BIN_EXE_computer-use"))
             .args(["skills", "status"])
-            .env("CUA_DRIVER_RS_HOME", &driver_home)
-            .env("HERMES_HOME", &hermes_home)
-            .env("HOME", root.path().join("unused-home"))
+            .env_key(EnvKey::CuaDriverRsHome, &driver_home)
+            .env_key(EnvKey::HermesHome, &hermes_home)
+            .env_key(EnvKey::Home, root.path().join("unused-home"))
             .output()
             .expect("run skills status");
         assert!(status.status.success(), "{status:?}");
@@ -41,9 +42,9 @@ mod unix {
 
         let uninstall = Command::new(env!("CARGO_BIN_EXE_computer-use"))
             .args(["skills", "uninstall"])
-            .env("CUA_DRIVER_RS_HOME", &driver_home)
-            .env("HERMES_HOME", &hermes_home)
-            .env("HOME", root.path().join("unused-home"))
+            .env_key(EnvKey::CuaDriverRsHome, &driver_home)
+            .env_key(EnvKey::HermesHome, &hermes_home)
+            .env_key(EnvKey::Home, root.path().join("unused-home"))
             .output()
             .expect("run skills uninstall");
         assert!(uninstall.status.success(), "{uninstall:?}");

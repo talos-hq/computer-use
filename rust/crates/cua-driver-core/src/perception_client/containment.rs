@@ -497,8 +497,12 @@ const BROAD_READ_ROOTS: &[&str] = &[
 ];
 
 fn home_directory() -> Option<PathBuf> {
-    let name = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
-    let value = std::env::var_os(name)?;
+    let key = if cfg!(windows) {
+        crate::env_key::EnvKey::Userprofile
+    } else {
+        crate::env_key::EnvKey::Home
+    };
+    let value = key.read_os()?;
     std::fs::canonicalize(value).ok()
 }
 

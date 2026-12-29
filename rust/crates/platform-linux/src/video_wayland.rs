@@ -247,7 +247,7 @@ struct WfRecorderVideoBackend {
 
 impl WfRecorderVideoBackend {
     fn start(output_path: &Path) -> anyhow::Result<Self> {
-        if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        if !cua_driver_core::env_key::EnvKey::WaylandDisplay.is_set() {
             anyhow::bail!("wf-recorder requires WAYLAND_DISPLAY");
         }
         let available = Command::new("wf-recorder")
@@ -273,7 +273,8 @@ impl WfRecorderVideoBackend {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped());
-        if let Some(output) = std::env::var_os("CUA_WAYLAND_RECORDING_OUTPUT") {
+        if let Some(output) = cua_driver_core::env_key::EnvKey::CuaWaylandRecordingOutput.read_os()
+        {
             command.arg("-o").arg(output);
         }
         let mut child = command

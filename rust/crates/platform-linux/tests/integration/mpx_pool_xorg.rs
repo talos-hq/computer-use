@@ -89,7 +89,7 @@ fn target_window(conn: &RustConnection, root: u32) -> u32 {
 }
 
 fn qt_window() -> Option<Child> {
-    let python = std::env::var("CUA_TEST_QT6_PYTHON").ok()?;
+    let python = cua_driver_core::env_key::EnvKey::CuaTestQt6Python.read()?;
     let child = Command::new(python)
         .args(["-c", QT_WINDOW])
         .spawn()

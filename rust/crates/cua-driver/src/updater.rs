@@ -168,13 +168,6 @@ const CANONICAL_INSTALL_SH: &str = "https://cua.ai/driver/install.sh";
 #[cfg(windows)]
 const CANONICAL_INSTALL_PS1: &str = "https://cua.ai/driver/install.ps1";
 
-/// The env var both scripts honour to pin the target release tag. Set to a
-/// bare version like `"0.2.18"` (no `cua-driver-rs-v` prefix). See
-/// `libs/cua-driver/scripts/_install-rust.sh` + `install.ps1`.
-const VERSION_PIN_ENV: &str = "CUA_DRIVER_RS_VERSION";
-const INSTALL_CHANNEL_ENV: &str = "CUA_DRIVER_INSTALL_CHANNEL";
-const RELEASE_VERSION_ENV: &str = "CUA_DRIVER_RELEASE_VERSION";
-
 /// Invoke the canonical installer pinned to `version`. Returns the
 /// installer's exit status so the caller can produce the right
 /// "succeeded / failed — re-run manually" message.
@@ -199,11 +192,12 @@ fn run_install_script_with_owner(
         // machines with the default restricted policy without requiring
         // the user to Set-ExecutionPolicy first. -NoProfile keeps any
         // user profile script from racing the install.
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         let pwsh_cmd = format!("iwr -useb {CANONICAL_INSTALL_PS1} | iex");
         Command::new("powershell.exe")
-            .env(VERSION_PIN_ENV, version)
-            .env(INSTALL_CHANNEL_ENV, "update_apply")
-            .env(RELEASE_VERSION_ENV, version)
+            .env_key(EnvKey::CuaDriverRsVersion, version)
+            .env_key(EnvKey::CuaDriverInstallChannel, "update_apply")
+            .env_key(EnvKey::CuaDriverReleaseVersion, version)
             .args([
                 "-NoProfile",
                 "-ExecutionPolicy",
@@ -218,11 +212,12 @@ fn run_install_script_with_owner(
     {
         // Match the canonical curl-piped-to-bash invocation. install.sh
         // delegates to the Rust implementation by default.
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         let bash_cmd = format!("curl -fsSL {CANONICAL_INSTALL_SH} | bash");
         Command::new("bash")
-            .env(VERSION_PIN_ENV, version)
-            .env(INSTALL_CHANNEL_ENV, "update_apply")
-            .env(RELEASE_VERSION_ENV, version)
+            .env_key(EnvKey::CuaDriverRsVersion, version)
+            .env_key(EnvKey::CuaDriverInstallChannel, "update_apply")
+            .env_key(EnvKey::CuaDriverReleaseVersion, version)
             .args(["-c", &bash_cmd])
             .status()
     }

@@ -887,8 +887,8 @@ impl DisplayWithoutXtest {
             &mut number,
         )?;
         let display = format!(":{}", number.trim());
-        let previous = std::env::var_os("DISPLAY");
-        std::env::set_var("DISPLAY", &display);
+        let previous = cua_driver_core::env_key::EnvKey::Display.read_os();
+        cua_driver_core::env_key::EnvKey::Display.set_process(&display);
         let (conn, screen) = x11rb::connect(Some(&display))?;
         Ok((Self { server, previous }, conn, screen))
     }
@@ -897,8 +897,8 @@ impl DisplayWithoutXtest {
 impl Drop for DisplayWithoutXtest {
     fn drop(&mut self) {
         match self.previous.take() {
-            Some(display) => std::env::set_var("DISPLAY", display),
-            None => std::env::remove_var("DISPLAY"),
+            Some(display) => cua_driver_core::env_key::EnvKey::Display.set_process(display),
+            None => cua_driver_core::env_key::EnvKey::Display.remove_process(),
         }
         let _ = self.server.kill();
         let _ = self.server.wait();

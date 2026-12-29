@@ -36,14 +36,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxkbcommon-dev libei-dev
-      - name: Lint (soldr lint)
+      - name: Lint (soldr lint — rustfmt, clippy, ruff, pyrighter v0.4.0)
         working-directory: rust
         run: soldr lint --check
-      - name: Python lint & env anti-hazard gates (soldr lint python, ENV-01..06)
+      - name: Env anti-hazard & CI planner gates (ENV-01..06, GEN-043)
         run: |
-          soldr lint python --check
           python3 scripts/env_flag_boundary.py
           python3 scripts/env_access_ratchet.py
+          python3 -m unittest discover -s ci -p 'test_*.py' -q
       - name: Compile integration test harnesses (no-run)
         working-directory: rust
         run: soldr cargo test --locked --no-run -p cua-driver-core -p platform-linux -p cua-driver -p cua-driver-e2e

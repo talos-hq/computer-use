@@ -13,10 +13,11 @@ use std::path::{Path, PathBuf};
 
 /// The Rust workspace root (`libs/cua-driver/rust`).
 pub fn workspace_root() -> PathBuf {
-    if let Some(root) = std::env::var_os("CUA_TEST_WORKSPACE_ROOT") {
+    use cua_driver_core::env_key::EnvKey;
+    if let Some(root) = EnvKey::CuaTestWorkspaceRoot.read_os() {
         return PathBuf::from(root);
     }
-    let manifest = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+    let manifest = EnvKey::CargoManifestDir.read().expect("CARGO_MANIFEST_DIR");
     PathBuf::from(manifest)
         .parent()
         .unwrap() // crates/
@@ -30,7 +31,7 @@ pub fn workspace_root() -> PathBuf {
 /// divergent spellings (and the macOS release-or-debug variant) that were
 /// copy-pasted across the test files.
 pub fn driver_binary() -> PathBuf {
-    if let Some(path) = std::env::var_os("CUA_TEST_DRIVER_BIN") {
+    if let Some(path) = cua_driver_core::env_key::EnvKey::CuaTestDriverBin.read_os() {
         return PathBuf::from(path);
     }
     let name = if cfg!(target_os = "windows") {
@@ -96,7 +97,8 @@ fn check_driver_binary(bin: &Path, required: bool) -> bool {
 /// `tests/fixtures/build/{windows.ps1,macos.sh}`). Example:
 /// `harness_app("harness-wpf", "CuaTestHarness.Wpf.exe")`.
 pub fn harness_app(dir: &str, exe: &str) -> PathBuf {
-    let root = std::env::var_os("CUA_TEST_APPS_ROOT")
+    let root = cua_driver_core::env_key::EnvKey::CuaTestAppsRoot
+        .read_os()
         .map(PathBuf::from)
         .unwrap_or_else(|| workspace_root().join("test-apps"));
     root.join(dir).join(exe)

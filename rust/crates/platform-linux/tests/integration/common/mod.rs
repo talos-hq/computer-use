@@ -83,10 +83,11 @@ impl Fixture {
         argv.extend(args.iter().map(|arg| arg.to_string()));
         argv.push(title.into());
         argv.push(state.to_string_lossy().into_owned());
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         let child = Command::new("python3")
             .args(&argv)
-            .env("QT_LINUX_ACCESSIBILITY_ALWAYS_ON", "1")
-            .env("NO_AT_BRIDGE", "0")
+            .env_key(EnvKey::QtLinuxAccessibilityAlwaysOn, "1")
+            .env_key(EnvKey::NoAtBridge, "0")
             .spawn()
             .expect("python3");
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -154,7 +155,9 @@ pub fn xdotool(args: &[&str]) -> String {
 }
 
 pub fn qt_version() -> String {
-    std::env::var("CUA_TEST_QT").unwrap_or_else(|_| "6".into())
+    cua_driver_core::env_key::EnvKey::CuaTestQt
+        .read()
+        .unwrap_or_else(|| "6".into())
 }
 
 pub fn is_refusal(result: &cua_driver_core::protocol::ToolResult) -> bool {

@@ -44,17 +44,10 @@ defaults:
     shell: bash
 
 jobs:
-  source:
+  source: # ci-plan: ci/release_plan.py::ReleasePlan
     runs-on: ubuntu-24.04
     outputs:
-      sha: ${{ steps.source.outputs.sha }}
-      version: ${{ steps.source.outputs.version }}
-      sign: ${{ steps.source.outputs.sign }}
-      run_builds: ${{ steps.source.outputs.run_builds }}
-      should_publish: ${{ steps.source.outputs.should_publish }}
-      wheel_release_dispatch: ${{ steps.source.outputs.wheel_release_dispatch }}
-      should_publish_wheels: ${{ steps.source.outputs.should_publish_wheels }}
-      publish_pages_dispatch: ${{ steps.source.outputs.publish_pages_dispatch }}
+      plan: ${{ steps.source.outputs.plan }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -65,67 +58,28 @@ jobs:
           SOURCE_REF: ${{ inputs.ref }}
           WANT_SIGN: ${{ inputs.sign }}
           WANT_PUBLISH: ${{ inputs.publish }}
+          WANT_PRERELEASE: ${{ inputs.prerelease }}
           WHEEL_RELEASE: ${{ inputs.wheel-release }}
           WANT_PUBLISH_WHEELS: ${{ inputs.publish-wheels }}
           WANT_PUBLISH_PAGES: ${{ inputs.publish-pages }}
         run: |
-          version=$(python3 -c 'import tomllib; print(tomllib.load(open("rust/Cargo.toml", "rb"))["workspace"]["package"]["version"])')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          run_builds=false
-          if [[ -z "$WHEEL_RELEASE" && "$WANT_PUBLISH_PAGES" != true ]]; then
-            run_builds=true
-          fi
-          sign=false
-          if [[ "$run_builds" == true ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-              [[ "$GITHUB_REF" == "refs/tags/computer-use-v$version" ]]
-              sign=true
-            elif [[ "$WANT_SIGN" == true ]]; then
-              if [[ "$GITHUB_REF" == refs/heads/main && "$SOURCE_REF" == main ]]; then
-                sign=true
-              else
-                echo "::notice::Signing is available on release tags and dispatches on main using main."
-              fi
-            fi
-            if [[ "$WANT_PUBLISH" == true && "$sign" != true ]]; then
-              echo "::error::Publishing requires a signed build."
-              exit 1
-            fi
-          fi
-          should_publish=false
-          if [[ "$run_builds" == true && "$sign" == true ]]; then
-            if [[ "$GITHUB_EVENT_NAME" == push || "$WANT_PUBLISH" == true ]]; then
-              should_publish=true
-            fi
-          fi
-          wheel_release_dispatch=false
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -n "$WHEEL_RELEASE" ]]; then
-            wheel_release_dispatch=true
-          fi
-          should_publish_wheels=false
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            should_publish_wheels=true
-          elif [[ "$GITHUB_REF" == refs/heads/main && "$WANT_PUBLISH_WHEELS" == true ]]; then
-            should_publish_wheels=true
-          fi
-          publish_pages_dispatch=false
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$WANT_PUBLISH_PAGES" == true ]]; then
-            publish_pages_dispatch=true
-          fi
-          {
-            echo "sha=$(git rev-parse HEAD)"
-            echo "version=$version"
-            echo "sign=$sign"
-            echo "run_builds=$run_builds"
-            echo "should_publish=$should_publish"
-            echo "wheel_release_dispatch=$wheel_release_dispatch"
-            echo "should_publish_wheels=$should_publish_wheels"
-            echo "publish_pages_dispatch=$publish_pages_dispatch"
-          } >> "$GITHUB_OUTPUT"
+          python3 ci/release_plan.py \
+            --event-name "$GITHUB_EVENT_NAME" \
+            --github-ref "$GITHUB_REF" \
+            --sha "$(git rev-parse HEAD)" \
+            --cargo-toml rust/Cargo.toml \
+            --source-ref "$SOURCE_REF" \
+            --want-sign "$WANT_SIGN" \
+            --want-publish "$WANT_PUBLISH" \
+            --want-prerelease "$WANT_PRERELEASE" \
+            --wheel-release "$WHEEL_RELEASE" \
+            --want-publish-wheels "$WANT_PUBLISH_WHEELS" \
+            --want-publish-pages "$WANT_PUBLISH_PAGES" \
+            --github-output "$GITHUB_OUTPUT"
 
   linux-build:
     needs: source
-    if: needs.source.outputs.run_builds == 'true'
+    if: fromJSON(needs.source.outputs.plan).run_builds
     strategy:
       fail-fast: false
       matrix:
@@ -136,7 +90,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.source.outputs.sha }}
+          ref: ${{ fromJSON(needs.source.outputs.plan).sha }}
           persist-credentials: false
       - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
@@ -157,7 +111,7 @@ jobs:
 
   windows-build:
     needs: source
-    if: needs.source.outputs.run_builds == 'true'
+    if: fromJSON(needs.source.outputs.plan).run_builds
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -166,7 +120,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.source.outputs.sha }}
+          ref: ${{ fromJSON(needs.source.outputs.plan).sha }}
           persist-credentials: false
       - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
@@ -207,7 +161,7 @@ jobs:
 
   macos-build:
     needs: source
-    if: needs.source.outputs.run_builds == 'true'
+    if: fromJSON(needs.source.outputs.plan).run_builds
     strategy:
       fail-fast: false
       matrix:
@@ -218,7 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.source.outputs.sha }}
+          ref: ${{ fromJSON(needs.source.outputs.plan).sha }}
           persist-credentials: false
       - uses: forge-ci/setup-soldr@77d2e8cf4712f3191eec44130e6d1e484980ea07
         with:
@@ -228,7 +182,7 @@ jobs:
         working-directory: rust
         env:
           TARGET: ${{ matrix.target }}
-          VERSION: ${{ needs.source.outputs.version }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).version }}
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
         run: |
           soldr build --target "$TARGET" --release --locked -p cua-driver --bin computer-use
@@ -253,7 +207,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.source.outputs.sha }}
+          ref: ${{ fromJSON(needs.source.outputs.plan).sha }}
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -283,7 +237,7 @@ jobs:
           cp LICENSE.md package/LICENSE
           cp docs/release-macos.md package/README.md
       - name: Import Developer ID certificate
-        if: needs.source.outputs.sign == 'true'
+        if: fromJSON(needs.source.outputs.plan).sign
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
           CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -307,19 +261,19 @@ jobs:
           echo "APPLE_TEAM=$team" >> "$GITHUB_ENV"
           echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
       - name: Sign and notarize
-        if: needs.source.outputs.sign == 'true'
+        if: fromJSON(needs.source.outputs.plan).sign
         env:
           APPLE_NOTARY_USER: ${{ secrets.APPLE_NOTARY_USER }}
           APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
         run: scripts/sign-macos-release.sh package/ComputerUse.app rust/scripts/ComputerUse.entitlements
       - name: Clean up signing credentials
-        if: always() && needs.source.outputs.sign == 'true'
+        if: always() && needs.source.result == 'success' && fromJSON(needs.source.outputs.plan).sign
         run: |
           security delete-keychain "$RUNNER_TEMP/computer-use.keychain-db" || true
           python3 -c 'from pathlib import Path; import sys; Path(sys.argv[1]).unlink(missing_ok=True)' "$RUNNER_TEMP/computer-use.p12"
       - name: Archive the bundle
         env:
-          VERSION: ${{ needs.source.outputs.version }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).version }}
           ARCH: ${{ matrix.arch }}
         run: tar -czf "computer-use-$VERSION-darwin-$ARCH.tar.gz" -C package ComputerUse.app LICENSE README.md
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -348,13 +302,13 @@ jobs:
           name: unsigned-windows-${{ matrix.arch }}
           path: unsigned
       - uses: azure/login@a457da9ea143d694b1b9c7c869ebb04ebe844ef5
-        if: needs.source.outputs.sign == 'true'
+        if: fromJSON(needs.source.outputs.plan).sign
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
       - name: Sign the executable before making the compatibility copy
-        if: needs.source.outputs.sign == 'true'
+        if: fromJSON(needs.source.outputs.plan).sign
         uses: azure/artifact-signing-action@208f8af4bf26cf2af8597424e3cb5582801523ba
         with:
           exclude-environment-credential: true
@@ -375,7 +329,7 @@ jobs:
           file-digest: SHA256
           timestamp-digest: SHA256
       - name: Verify the signed payload
-        if: needs.source.outputs.sign == 'true'
+        if: fromJSON(needs.source.outputs.plan).sign
         shell: pwsh
         run: |
           $signature = Get-AuthenticodeSignature unsigned/computer-use.exe
@@ -385,7 +339,7 @@ jobs:
       - name: Package the executable and identical alias
         shell: pwsh
         env:
-          VERSION: ${{ needs.source.outputs.version }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).version }}
           ARCH: ${{ matrix.arch }}
         run: ./scripts/package-windows.ps1 -Binary unsigned/computer-use.exe -Archive "computer-use-$env:VERSION-windows-$env:ARCH.zip"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -410,7 +364,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.source.outputs.sha }}
+          ref: ${{ fromJSON(needs.source.outputs.plan).sha }}
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -419,7 +373,7 @@ jobs:
       - name: Test unpacked archive
         working-directory: dist
         env:
-          VERSION: ${{ needs.source.outputs.version }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).version }}
         run: |
           name="computer-use-$VERSION-linux-$(uname -m)"
           sha256sum -c "$name.tar.gz.sha256"
@@ -435,7 +389,7 @@ jobs:
       - name: Test payload on glibc 2.17
         working-directory: dist
         env:
-          VERSION: ${{ needs.source.outputs.version }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).version }}
           BASELINE_IMAGE: ${{ matrix.baseline-image }}
         run: |
           name="computer-use-$VERSION-linux-$(uname -m)"
@@ -476,9 +430,9 @@ jobs:
       - name: Test both executable names and verify signatures
         shell: pwsh
         env:
-          VERSION: ${{ needs.source.outputs.version }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).version }}
           ARCH: ${{ matrix.arch }}
-          SIGNED: ${{ needs.source.outputs.sign }}
+          SIGNED: ${{ fromJSON(needs.source.outputs.plan).sign }}
           EXPECTED_SUBJECT: ${{ secrets.AZURE_SIGN_PUBLISHER }}
         run: |
           Expand-Archive "computer-use-$env:VERSION-windows-$env:ARCH.zip" unpacked
@@ -528,7 +482,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.source.outputs.sha }}
+          ref: ${{ fromJSON(needs.source.outputs.plan).sha }}
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -538,9 +492,9 @@ jobs:
           name: release-macos-universal
       - name: Test native and universal apps
         env:
-          VERSION: ${{ needs.source.outputs.version }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).version }}
           ARCH: ${{ matrix.arch }}
-          SIGNED: ${{ needs.source.outputs.sign }}
+          SIGNED: ${{ fromJSON(needs.source.outputs.plan).sign }}
         run: |
           [[ $(uname -m) == "$ARCH" ]]
           for variant in "$ARCH" universal; do
@@ -588,7 +542,7 @@ jobs:
 
   publish:
     needs: [source, test-linux, test-windows, test-macos]
-    if: needs.source.outputs.should_publish == 'true'
+    if: fromJSON(needs.source.outputs.plan).should_publish
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -603,9 +557,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          SOURCE_SHA: ${{ needs.source.outputs.sha }}
-          VERSION: ${{ needs.source.outputs.version }}
-          PRERELEASE: ${{ github.event_name != 'push' && inputs.prerelease }}
+          SOURCE_SHA: ${{ fromJSON(needs.source.outputs.plan).sha }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).version }}
+          PRERELEASE: ${{ fromJSON(needs.source.outputs.plan).prerelease }}
+          VERIFY_TAG: ${{ fromJSON(needs.source.outputs.plan).verify_tag }}
         run: |
           archives=(computer-use-*.tar.gz computer-use-*.zip)
           [[ ${#archives[@]} == 7 ]]
@@ -617,12 +572,12 @@ jobs:
           NOTES
           args=(--target "$SOURCE_SHA" --notes-file "$RUNNER_TEMP/release-notes.md")
           if [[ "$PRERELEASE" == true ]]; then args+=(--prerelease); fi
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then args+=(--verify-tag); fi
+          if [[ "$VERIFY_TAG" == true ]]; then args+=(--verify-tag); fi
           gh release create "computer-use-v$VERSION" "${args[@]}" "${archives[@]}" SHA256SUMS
 
   build-wheels:
     needs: [source, publish]
-    if: "!cancelled() && contains(fromJSON('[\"success:false\",\"skipped:true\"]'), format('{0}:{1}', needs.publish.result, needs.source.outputs.wheel_release_dispatch))"
+    if: "needs.source.result == 'success' && contains(fromJSON('[\"success:false\",\"skipped:true\"]'), format('{0}:{1}', needs.publish.result, fromJSON(needs.source.outputs.plan).wheel_release_dispatch))"
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -632,7 +587,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ inputs.wheel-release || needs.source.outputs.version }}
+          VERSION: ${{ fromJSON(needs.source.outputs.plan).wheel_version }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           gh release download "computer-use-v$VERSION" --dir wheel-inputs \
@@ -654,7 +609,7 @@ jobs:
 
   publish-wheels:
     needs: [source, build-wheels]
-    if: "!cancelled() && needs.build-wheels.result == 'success' && needs.source.outputs.should_publish_wheels == 'true'"
+    if: needs.build-wheels.result == 'success' && fromJSON(needs.source.outputs.plan).should_publish_wheels
     runs-on: ubuntu-24.04
     environment: pypi
     permissions:
@@ -668,11 +623,10 @@ jobs:
 
   build-pages:
     needs: [source, publish]
-    if: "!cancelled() && contains(fromJSON('[\"success:false\",\"skipped:true\"]'), format('{0}:{1}', needs.publish.result, needs.source.outputs.publish_pages_dispatch))"
+    if: "needs.source.result == 'success' && contains(fromJSON('[\"success:false\",\"skipped:true\"]'), format('{0}:{1}', needs.publish.result, fromJSON(needs.source.outputs.plan).publish_pages_dispatch))"
     runs-on: ubuntu-24.04
     outputs:
       public_digest: ${{ steps.digest.outputs.value }}
-      stable_version: ${{ steps.build.outputs.version }}
     permissions:
       contents: write
       pages: write

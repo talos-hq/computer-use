@@ -35,11 +35,13 @@ pub fn locked() -> Fact<bool> {
     if matches!(
         crate::desktop::desktop().attested(),
         Desktop::Wayland(Compositor::Hyprland | Compositor::Niri)
-    ) || std::env::var_os("SWAYSOCK").is_some()
+    ) || cua_driver_core::env_key::EnvKey::Swaysock.is_set()
     {
         return Fact::Unknown("this compositor reports no lock state".into());
     }
-    let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| desktop.contains("GNOME"));
+    let gnome = cua_driver_core::env_key::EnvKey::XdgCurrentDesktop
+        .read()
+        .is_some_and(|desktop| desktop.contains("GNOME"));
     let (service, path) = if gnome {
         ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver")
     } else {

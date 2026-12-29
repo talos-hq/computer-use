@@ -21,7 +21,9 @@ import json
 import re
 import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from typing import cast
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV_JSON = ROOT / "docs" / "env.json"
@@ -97,7 +99,13 @@ def _local_from_adapter(value: ast.AST, parents: dict[ast.AST, ast.AST], adapter
     return False
 
 
-def _collect_imports(tree: ast.AST) -> tuple[set[str], set[str]]:
+@dataclass(frozen=True)
+class _CollectedImports:
+    imported: set[str]
+    adapters: set[str]
+
+
+def _collect_imports(tree: ast.AST) -> _CollectedImports:
     imported: set[str] = set()
     adapters: set[str] = set()
     for node in ast.walk(tree):
@@ -111,7 +119,7 @@ def _collect_imports(tree: ast.AST) -> tuple[set[str], set[str]]:
             "_env",
         }:
             adapters.update(a.asname or a.name for a in node.names if a.name == "_env")
-    return imported, adapters
+    return _CollectedImports(imported=imported, adapters=adapters)
 
 
 def _is_raw_python_env_node(
@@ -139,9 +147,11 @@ def python_count(source: str) -> int:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
         return 0
-    imported, adapters = _collect_imports(tree)
+    collected = _collect_imports(tree)
     parents = {child: node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
-    return sum(1 for node in ast.walk(tree) if _is_raw_python_env_node(node, imported, adapters, parents))
+    return sum(
+        1 for node in ast.walk(tree) if _is_raw_python_env_node(node, collected.imported, collected.adapters, parents)
+    )
 
 
 def is_scanned(path: str) -> bool:
@@ -162,8 +172,53 @@ def count_file(path: str, source: str | None) -> int:
 
 
 def tracked_files(root: Path = ROOT) -> list[str]:
-    stdout = subprocess.run(["git", "ls-files"], cwd=root, check=True, capture_output=True, text=True).stdout
+    stdout = subprocess.run(
+        ["git", "ls-files"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    ).stdout
     return [path for path in stdout.splitlines() if is_scanned(path)]
+
+
+@dataclass(frozen=True)
+class _EnvRegistry:
+    schema_version: int
+    key_names: list[str]
+
+
+def parse_env_registry(path: Path) -> _EnvRegistry | None:
+    raw = cast(object, json.loads(path.read_text(encoding="utf-8")))
+    if not isinstance(raw, dict):
+        return None
+    doc = cast(dict[str, object], raw)
+    schema_version = doc.get("schema_version")
+    keys = doc.get("keys")
+    if not isinstance(schema_version, int) or not isinstance(keys, list) or not keys:
+        return None
+    names: list[str] = []
+    for entry in cast(list[object], keys):
+        if not isinstance(entry, dict):
+            return None
+        name = cast(dict[str, object], entry).get("name")
+        if not isinstance(name, str):
+            return None
+        names.append(name)
+    return _EnvRegistry(schema_version=schema_version, key_names=names)
+
+
+def parse_baseline(path: Path) -> dict[str, int]:
+    raw = cast(object, json.loads(path.read_text(encoding="utf-8")))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: expected JSON object")
+    parsed: dict[str, int] = {}
+    for key, value in cast(dict[object, object], raw).items():
+        if isinstance(key, str) and isinstance(value, int):
+            parsed[key] = value
+    return parsed
 
 
 def check_registry_lockstep(root: Path = ROOT) -> list[str]:
@@ -172,11 +227,10 @@ def check_registry_lockstep(root: Path = ROOT) -> list[str]:
     env_json = root / "docs" / "env.json"
     if not env_json.is_file():
         return ["docs/env.json is missing (GEN-035)"]
-    doc = json.loads(env_json.read_text(encoding="utf-8"))
-    keys = doc.get("keys")
-    if doc.get("schema_version") != 1 or not isinstance(keys, list) or not keys:
+    registry = parse_env_registry(env_json)
+    if registry is None or registry.schema_version != 1 or not registry.key_names:
         return ["docs/env.json: expected schema_version=1 and non-empty keys list"]
-    names = [entry["name"] for entry in keys]
+    names = registry.key_names
     if names != sorted(set(names)):
         errors.append("docs/env.json: keys must be unique and sorted by name")
     json_set = set(names)
@@ -227,7 +281,7 @@ def _check_against_baseline(counts: dict[str, int]) -> list[str]:
     if not BASELINE_PATH.is_file():
         return ["scripts/env_access_baseline.json is missing"]
     failures: list[str] = []
-    baseline: dict[str, int] = json.loads(BASELINE_PATH.read_text(encoding="utf-8"))
+    baseline = parse_baseline(BASELINE_PATH)
     for path, found in counts.items():
         allowed = baseline.get(path, 0)
         if found > allowed:

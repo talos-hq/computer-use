@@ -94,15 +94,18 @@ fn write_test_shell_script(path: &std::path::Path, body: &str) {
     // Nix build sandboxes intentionally do not provide `/bin/sh`. Resolve the
     // shell supplied by the test environment so these lifecycle fixtures test
     // the host behavior instead of the host filesystem layout.
-    let shell = std::env::var_os("SHELL")
+    let shell = cua_driver_core::env_key::EnvKey::Shell
+        .read_os()
         .map(std::path::PathBuf::from)
         .filter(|candidate| candidate.is_file())
         .or_else(|| {
-            std::env::var_os("PATH").and_then(|path| {
-                std::env::split_paths(&path)
-                    .map(|directory| directory.join("sh"))
-                    .find(|candidate| candidate.is_file())
-            })
+            cua_driver_core::env_key::EnvKey::Path
+                .read_os()
+                .and_then(|path| {
+                    std::env::split_paths(&path)
+                        .map(|directory| directory.join("sh"))
+                        .find(|candidate| candidate.is_file())
+                })
         })
         .expect("test environment must provide a shell");
     let script = format!("#!{}\n{body}\n", shell.display());
@@ -169,8 +172,9 @@ async fn embedded_host_serves_sdk_and_mcp_with_one_contract() {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    use cua_driver_core::env_key::CommandEnvExt as _;
     for variable in &connection.mcp.environment {
-        proxy_command.env(&variable.name, &variable.value);
+        proxy_command.env_pair(&variable.name, &variable.value);
     }
     let mut proxy = spawn_in_job(&mut proxy_command).expect("spawn MCP proxy");
     let mut stdin = proxy.stdin.take().unwrap();

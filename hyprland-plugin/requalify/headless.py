@@ -188,7 +188,13 @@ class Session:
 
     def ctl(self, *args, timeout=10):
         assert self.instance is not None
-        return subprocess.check_output(["hyprctl", "-i", self.instance, *args], text=True, timeout=timeout).strip()
+        return subprocess.check_output(
+            ["hyprctl", "-i", self.instance, *args],
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        ).strip()
 
     def json(self, *args):
         return json.loads(self.ctl("-j", *args))
@@ -204,7 +210,15 @@ class Session:
         def instance():
             if process.poll() is not None:
                 raise RuntimeError(f"Hyprland exited with {process.returncode}")
-            listed = json.loads(subprocess.check_output(["hyprctl", "-j", "instances"], text=True, timeout=10))
+            listed = json.loads(
+                subprocess.check_output(
+                    ["hyprctl", "-j", "instances"],
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=10,
+                )
+            )
             match = [i for i in listed if i["pid"] == process.pid]
             return match[0] if match else None
 
@@ -389,7 +403,15 @@ class Driver:
 
     def call(self, tool, args=None, *extra, timeout=60):
         command = [self.binary, "call", tool, json.dumps({"session": "cua-requalify", **(args or {})}), *extra]
-        done = subprocess.run(command, env=self.env, capture_output=True, text=True, timeout=timeout)
+        done = subprocess.run(
+            command,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
         try:
             payload = json.loads(done.stdout)
         except json.JSONDecodeError:

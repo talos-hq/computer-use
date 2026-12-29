@@ -346,7 +346,8 @@ pub(crate) mod tests {
     /// `gnome-shell` reports that `comm`. A multi-call `sleep` (Nix coreutils)
     /// renames itself after its applet and cannot stand in for a compositor.
     fn blocking_program() -> PathBuf {
-        std::env::var_os("PATH")
+        cua_driver_core::env_key::EnvKey::Path
+            .read_os()
             .into_iter()
             .flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
             .map(|dir| dir.join("sh"))

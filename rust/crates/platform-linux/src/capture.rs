@@ -416,7 +416,9 @@ fn xid_to_window(xid: u64) -> Result<u32> {
 }
 
 fn current_display() -> String {
-    std::env::var("DISPLAY").unwrap_or_default()
+    cua_driver_core::env_key::EnvKey::Display
+        .read()
+        .unwrap_or_default()
 }
 
 fn lock_mutex<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -1847,7 +1849,9 @@ mod tests {
         };
         use x11rb::rust_connection::RustConnection;
 
-        let display = std::env::var("DISPLAY").expect("DISPLAY must be set");
+        let display = cua_driver_core::env_key::EnvKey::Display
+            .read()
+            .expect("DISPLAY must be set");
         let (conn, screen_num) = RustConnection::connect(Some(&display)).expect("connect fixture");
         let screen = &conn.setup().roots[screen_num];
         let visual = screen
@@ -1981,11 +1985,15 @@ mod tests {
         const REPEATS: usize = 40;
         const IMPORT_REPEATS: usize = 10;
 
-        let display = std::env::var("DISPLAY").expect("DISPLAY must be set");
-        let second_display =
-            std::env::var("CUA_X11_SECOND_DISPLAY").expect("CUA_X11_SECOND_DISPLAY must be set");
-        let restart_display =
-            std::env::var("CUA_X11_RESTART_DISPLAY").expect("CUA_X11_RESTART_DISPLAY must be set");
+        let display = cua_driver_core::env_key::EnvKey::Display
+            .read()
+            .expect("DISPLAY must be set");
+        let second_display = cua_driver_core::env_key::EnvKey::CuaX11SecondDisplay
+            .read()
+            .expect("CUA_X11_SECOND_DISPLAY must be set");
+        let restart_display = cua_driver_core::env_key::EnvKey::CuaX11RestartDisplay
+            .read()
+            .expect("CUA_X11_RESTART_DISPLAY must be set");
         assert_ne!(
             display, second_display,
             "tests require distinct DISPLAY values"

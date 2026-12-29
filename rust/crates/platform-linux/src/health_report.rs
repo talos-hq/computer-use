@@ -131,7 +131,7 @@ async fn check_ax_capability() -> CheckEntry {
                  AT-SPI inspection + XSendEvent input will work.",
             );
         }
-        let hint = if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() {
+        let hint = if cua_driver_core::env_key::EnvKey::DbusSessionBusAddress.is_set() {
             "DBUS_SESSION_BUS_ADDRESS is set but org.a11y.Bus has no owner — enable \
              accessibility (`gsettings set org.gnome.desktop.interface \
              toolkit-accessibility true`) and/or start the AT-SPI bus \
@@ -149,8 +149,8 @@ async fn check_ax_capability() -> CheckEntry {
             hint,
         );
     }
-    let display_set = std::env::var_os("DISPLAY").is_some();
-    let xauth_unset = std::env::var_os("XAUTHORITY").is_none();
+    let display_set = cua_driver_core::env_key::EnvKey::Display.is_set();
+    let xauth_unset = !cua_driver_core::env_key::EnvKey::Xauthority.is_set();
     let hint = if display_set && xauth_unset {
         // SSH-driven Wayland+Xwayland: DISPLAY inherited but no auth cookie (#1926).
         "DISPLAY is set but XAUTHORITY is not (typical when driving a \

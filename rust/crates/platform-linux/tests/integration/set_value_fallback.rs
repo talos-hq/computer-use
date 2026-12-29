@@ -33,7 +33,12 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        assert_eq!(std::env::var("CUA_PRIVATE_ATSPI_TEST").as_deref(), Ok("1"));
+        assert_eq!(
+            cua_driver_core::env_key::EnvKey::CuaPrivateAtspiTest
+                .read()
+                .as_deref(),
+            Some("1")
+        );
         let mut child = Command::new("/usr/bin/python3")
             .arg(concat!(
                 env!("CARGO_MANIFEST_DIR"),

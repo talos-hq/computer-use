@@ -23,7 +23,11 @@ fn is_hosted_runner_console(title: &str, class_name: &str) -> bool {
 
 #[cfg(target_os = "windows")]
 pub fn minimize_hosted_runner_console() -> Result<&'static str, String> {
-    if std::env::var("RUNNER_ENVIRONMENT").as_deref() != Ok("github-hosted") {
+    if cua_driver_core::env_key::EnvKey::RunnerEnvironment
+        .read()
+        .as_deref()
+        != Some("github-hosted")
+    {
         return Ok("not_applicable");
     }
 

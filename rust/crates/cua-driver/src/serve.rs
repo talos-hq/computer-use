@@ -447,17 +447,23 @@ fn default_pid_file_path() -> String {
     let namespace = crate::bundle::state_namespace();
     #[cfg(target_os = "macos")]
     {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+        let home = cua_driver_core::env_key::EnvKey::Home
+            .read()
+            .unwrap_or_else(|| "/tmp".into());
         format!("{home}/Library/Caches/{namespace}/{namespace}.pid")
     }
     #[cfg(target_os = "linux")]
     {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+        let home = cua_driver_core::env_key::EnvKey::Home
+            .read()
+            .unwrap_or_else(|| "/tmp".into());
         format!("{home}/.cache/{namespace}/{namespace}.pid")
     }
     #[cfg(target_os = "windows")]
     {
-        let local = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| "C:/Temp".into());
+        let local = cua_driver_core::env_key::EnvKey::Localappdata
+            .read()
+            .unwrap_or_else(|| "C:/Temp".into());
         format!("{local}/{namespace}/{namespace}.pid")
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
@@ -2094,9 +2100,10 @@ async fn serve_claimed_socket(
                     let _ = server.disconnect();
                     continue;
                 }
-                let expected_host_process_id = std::env::var("CUA_DRIVER_EMBEDDED_HOST_PID")
-                    .ok()
-                    .and_then(|value| value.parse::<u32>().ok());
+                let expected_host_process_id =
+                    cua_driver_core::env_key::EnvKey::CuaDriverEmbeddedHostPid
+                        .read()
+                        .and_then(|value| value.parse::<u32>().ok());
                 let trusted_host_connection = embedded
                     && named_pipe_host_pid_is_authorized(
                         expected_host_process_id,
@@ -4288,10 +4295,10 @@ mod permission_gate_tests {
     #[cfg(unix)]
     #[test]
     fn socket_trusted_session_call_waits_for_the_permission_gate() {
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         use std::io::{BufRead as _, BufReader, Write as _};
-        const CHILD_SOCKET_ENV: &str = "CUA_DRIVER_TRUSTED_GATE_TEST_SOCKET";
 
-        if let Some(socket) = std::env::var_os(CHILD_SOCKET_ENV) {
+        if let Some(socket) = EnvKey::CuaDriverTrustedGateTestSocket.read_os() {
             let socket = socket.into_string().expect("UTF-8 socket path");
             let runtime = tokio::runtime::Runtime::new().unwrap();
             runtime.block_on(async {
@@ -4338,11 +4345,11 @@ mod permission_gate_tests {
                 "--nocapture",
                 "--test-threads=1",
             ])
-            .env(CHILD_SOCKET_ENV, &socket)
-            .env(cua_driver_core::EMBEDDED_ENV, "1")
-            .env_remove(cua_driver_core::PARENT_LIVENESS_STDIN_ENV)
-            .env_remove("CUA_DRIVER_RS_MCP_HTTP_PORT")
-            .env_remove("CUA_DRIVER_ENVELOPE_HTTP_PORT")
+            .env_key(EnvKey::CuaDriverTrustedGateTestSocket, &socket)
+            .env_key(EnvKey::CuaDriverEmbedded, "1")
+            .env_key_remove(EnvKey::CuaDriverParentLivenessStdin)
+            .env_key_remove(EnvKey::CuaDriverRsMcpHttpPort)
+            .env_key_remove(EnvKey::CuaDriverEnvelopeHttpPort)
             .stdin(std::process::Stdio::piped())
             .spawn()
             .expect("spawn embedded daemon"),

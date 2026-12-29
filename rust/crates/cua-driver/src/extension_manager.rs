@@ -1064,9 +1064,13 @@ fn extension_root() -> Result<PathBuf> {
         return Ok(PathBuf::from(home).join("extensions"));
     }
     #[cfg(windows)]
-    let home = std::env::var_os("USERPROFILE").ok_or_else(|| anyhow!("USERPROFILE not set"))?;
+    let home = cua_driver_core::env_key::EnvKey::Userprofile
+        .read_os()
+        .ok_or_else(|| anyhow!("USERPROFILE not set"))?;
     #[cfg(not(windows))]
-    let home = std::env::var_os("HOME").ok_or_else(|| anyhow!("HOME not set"))?;
+    let home = cua_driver_core::env_key::EnvKey::Home
+        .read_os()
+        .ok_or_else(|| anyhow!("HOME not set"))?;
     Ok(PathBuf::from(home)
         .join(crate::bundle::user_home_subdirectory())
         .join("extensions"))

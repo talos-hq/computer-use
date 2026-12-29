@@ -3755,10 +3755,8 @@ mod tests {
     ) -> Arc<BrowserEngine> {
         static PROFILE_ROOT: std::sync::Once = std::sync::Once::new();
         PROFILE_ROOT.call_once(|| {
-            std::env::set_var(
-                "CUA_DRIVER_BROWSER_PROFILE_ROOT",
-                std::env::temp_dir().join("cua-browser-tools-profiles"),
-            )
+            crate::env_key::EnvKey::CuaDriverBrowserProfileRoot
+                .set_process(std::env::temp_dir().join("cua-browser-tools-profiles"));
         });
         BrowserEngine::new(Arc::new(MockPlatform {
             devtools: Some(std::net::TcpListener::bind("127.0.0.1:0").unwrap()),
@@ -4250,7 +4248,9 @@ mod tests {
             }
             assert!(args.iter().any(|arg| arg == "--disable-default-apps"));
         }
-        let root = std::env::var_os("CUA_DRIVER_BROWSER_PROFILE_ROOT").unwrap();
+        let root = crate::env_key::EnvKey::CuaDriverBrowserProfileRoot
+            .read_os()
+            .unwrap();
         std::fs::remove_dir_all(std::path::Path::new(&root).join(name)).unwrap();
     }
 
@@ -4437,7 +4437,9 @@ mod tests {
         );
         assert_eq!(prepared["lifecycle"]["process_ends_with_session"], true);
         crate::session::end_session(&session);
-        let root = std::env::var_os("CUA_DRIVER_BROWSER_PROFILE_ROOT").unwrap();
+        let root = crate::env_key::EnvKey::CuaDriverBrowserProfileRoot
+            .read_os()
+            .unwrap();
         std::fs::remove_dir_all(std::path::Path::new(&root).join(name)).unwrap();
     }
 

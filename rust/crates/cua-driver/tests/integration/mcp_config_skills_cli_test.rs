@@ -5,6 +5,7 @@
 //! agent by default, prints one line about it on stderr, and leaves the agent
 //! alone with `--no-skills`. Every run uses a throwaway home.
 
+use cua_driver_core::env_key::CommandEnvExt as _;
 use std::fs;
 #[cfg(unix)]
 use std::path::Path;
@@ -46,12 +47,24 @@ impl Sandbox {
             .arg("mcp-config")
             .args(args)
             .stdin(Stdio::null())
-            .env("HOME", &self.home)
-            .env("USERPROFILE", &self.home)
-            .env("APPDATA", self.home.join("AppData/Roaming"))
-            .env("CUA_DRIVER_RS_HOME", &self.driver_home)
-            .env("HERMES_HOME", &self.hermes_home)
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
+            .env_key(cua_driver_core::env_key::EnvKey::Home, &self.home)
+            .env_key(cua_driver_core::env_key::EnvKey::Userprofile, &self.home)
+            .env_key(
+                cua_driver_core::env_key::EnvKey::Appdata,
+                self.home.join("AppData/Roaming"),
+            )
+            .env_key(
+                cua_driver_core::env_key::EnvKey::CuaDriverRsHome,
+                &self.driver_home,
+            )
+            .env_key(
+                cua_driver_core::env_key::EnvKey::HermesHome,
+                &self.hermes_home,
+            )
+            .env_key(
+                cua_driver_core::env_key::EnvKey::CuaDriverRsTelemetryEnabled,
+                "0",
+            )
             .output()
             .expect("run cua-driver mcp-config")
     }

@@ -3559,11 +3559,13 @@ fn required_path_arg<'a>(args: &'a Value, key: &str) -> Result<&'a str, ToolResu
 
 fn expanded_path(raw: &str) -> Result<PathBuf, ToolResult> {
     let path = if raw == "~" {
-        std::env::var_os("HOME")
+        crate::env_key::EnvKey::Home
+            .read_os()
             .map(PathBuf::from)
             .ok_or_else(|| protected_scope_refusal("the home directory is unavailable"))?
     } else if let Some(relative) = raw.strip_prefix("~/") {
-        std::env::var_os("HOME")
+        crate::env_key::EnvKey::Home
+            .read_os()
             .map(PathBuf::from)
             .ok_or_else(|| protected_scope_refusal("the home directory is unavailable"))?
             .join(relative)

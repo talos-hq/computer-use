@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Cua AI, Inc.
 
+use cua_driver_core::env_key::CommandEnvExt as _;
 use cua_driver_testkit::{spawn_in_job, ChildReaper};
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -14,14 +15,17 @@ fn driver(home: &Path, args: &[&str]) -> Command {
     command
         .args(args)
         .stdin(Stdio::null())
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
-        .env("HOME", home)
-        .env("USERPROFILE", home)
-        .env("LOCALAPPDATA", home)
-        .env("XDG_STATE_HOME", home)
-        .env("CUA_DRIVER_HOME", home)
-        .env("CUA_DRIVER_LOCAL_HOME", home)
-        .env("CUA_DRIVER_RS_HOME", home);
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverRsTelemetryEnabled,
+            "false",
+        )
+        .env_key(cua_driver_core::env_key::EnvKey::Home, home)
+        .env_key(cua_driver_core::env_key::EnvKey::Userprofile, home)
+        .env_key(cua_driver_core::env_key::EnvKey::Localappdata, home)
+        .env_key(cua_driver_core::env_key::EnvKey::XdgStateHome, home)
+        .env_key(cua_driver_core::env_key::EnvKey::CuaDriverHome, home)
+        .env_key(cua_driver_core::env_key::EnvKey::CuaDriverLocalHome, home)
+        .env_key(cua_driver_core::env_key::EnvKey::CuaDriverRsHome, home);
     command
 }
 
@@ -117,13 +121,13 @@ fn status_reports_the_pid_stored_in_the_file_named_by_pid_file() {
             "--no-permissions-gate",
         ],
     );
-    serve
-        .stdout(Stdio::null())
-        .stderr(if std::env::var_os("CUA_TEST_DRIVER_STDERR").is_some() {
+    serve.stdout(Stdio::null()).stderr(
+        if cua_driver_core::env_key::EnvKey::CuaTestDriverStderr.is_set() {
             Stdio::inherit()
         } else {
             Stdio::null()
-        });
+        },
+    );
     let mut reaper = ChildReaper::new();
     let mut daemon = spawn_in_job(&mut serve).expect("spawn source-built daemon");
     let ready = wait_until_ready(&mut daemon, home.path(), &socket, &daemon_pid_file);
@@ -179,13 +183,18 @@ fn spawn_daemon(home: &Path, args: &[&str]) -> Child {
     // Serve in this process instead of a disclaimed macOS child, so the
     // spawned child's PID is the daemon's PID.
     serve
-        .env("CUA_DRIVER_RS_RESPONSIBILITY_DISCLAIMED", "1")
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverRsResponsibilityDisclaimed,
+            "1",
+        )
         .stdout(Stdio::null())
-        .stderr(if std::env::var_os("CUA_TEST_DRIVER_STDERR").is_some() {
-            Stdio::inherit()
-        } else {
-            Stdio::null()
-        });
+        .stderr(
+            if cua_driver_core::env_key::EnvKey::CuaTestDriverStderr.is_set() {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            },
+        );
     spawn_in_job(&mut serve).expect("spawn source-built daemon")
 }
 

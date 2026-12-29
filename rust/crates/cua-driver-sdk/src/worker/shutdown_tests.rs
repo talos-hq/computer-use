@@ -13,7 +13,7 @@ const LIMIT: Duration = Duration::from_millis(400);
 // libtest preamble and READY before handing the pipes to the production client.
 #[test]
 fn fixture() {
-    let Ok(mode) = std::env::var("CUA_SHUTDOWN_TEST_FIXTURE") else {
+    let Some(mode) = cua_driver_core::env_key::EnvKey::CuaShutdownTestFixture.read() else {
         return;
     };
     println!("READY");
@@ -29,7 +29,7 @@ fn fixture() {
         std::process::exit(0);
     }
     let request: ChannelRequest = serde_json::from_str(&line).unwrap();
-    if let Ok(path) = std::env::var("CUA_SHUTDOWN_TEST_REQUESTS") {
+    if let Some(path) = cua_driver_core::env_key::EnvKey::CuaShutdownTestRequests.read() {
         use std::fs::OpenOptions;
         writeln!(
             OpenOptions::new()
@@ -62,10 +62,11 @@ fn fixture() {
 }
 
 fn fixture_client(mode: &str, requests: &std::path::Path) -> Arc<PrivateWorkerClient> {
+    use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "worker::shutdown_tests::fixture", "--nocapture"])
-        .env("CUA_SHUTDOWN_TEST_FIXTURE", mode)
-        .env("CUA_SHUTDOWN_TEST_REQUESTS", requests)
+        .env_key(EnvKey::CuaShutdownTestFixture, mode)
+        .env_key(EnvKey::CuaShutdownTestRequests, requests)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())

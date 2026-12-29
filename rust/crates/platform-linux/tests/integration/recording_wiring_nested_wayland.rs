@@ -9,9 +9,10 @@ fn video_uses_the_nested_session_created_after_registration() {
     ) {
         return;
     }
-    std::env::remove_var("DISPLAY");
-    std::env::remove_var("WAYLAND_DISPLAY");
-    std::env::remove_var("CUA_WAYLAND_NEST");
+    use cua_driver_core::env_key::EnvKey;
+    EnvKey::Display.remove_process();
+    EnvKey::WaylandDisplay.remove_process();
+    EnvKey::CuaWaylandNest.remove_process();
     let _registry = platform_linux::register_tools();
     let directory = tempfile::tempdir().unwrap();
     let compositor = directory.path().join("compositor");
@@ -21,17 +22,17 @@ fn video_uses_the_nested_session_created_after_registration() {
     )
     .unwrap();
     std::fs::set_permissions(&compositor, std::fs::Permissions::from_mode(0o700)).unwrap();
-    std::env::set_var("XDG_RUNTIME_DIR", directory.path());
-    std::env::set_var(
-        "DBUS_SESSION_BUS_ADDRESS",
-        format!("unix:path={}/missing-bus", directory.path().display()),
-    );
-    std::env::set_var("CUA_WAYLAND_NEST", "1");
-    std::env::set_var("CUA_WAYLAND_NEST_COMPOSITOR", compositor);
-    std::env::set_var(platform_linux::wayland::ENABLE_WAYLAND_ENV, "1");
+    EnvKey::XdgRuntimeDir.set_process(directory.path());
+    EnvKey::DbusSessionBusAddress.set_process(format!(
+        "unix:path={}/missing-bus",
+        directory.path().display()
+    ));
+    EnvKey::CuaWaylandNest.set_process("1");
+    EnvKey::CuaWaylandNestCompositor.set_process(compositor);
+    EnvKey::CuaDriverRsEnableWayland.set_process("1");
     platform_linux::wayland::ensure_nested_session();
-    assert_eq!(std::env::var("WAYLAND_DISPLAY").unwrap(), "wayland-1");
-    std::env::set_var("PATH", directory.path());
+    assert_eq!(EnvKey::WaylandDisplay.read().unwrap(), "wayland-1");
+    EnvKey::Path.set_process(directory.path());
     let error = match cua_driver_core::video::start_video(&directory.path().join("recording.mp4")) {
         Ok(video) => {
             let _ = video.stop();

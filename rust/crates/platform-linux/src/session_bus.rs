@@ -61,16 +61,16 @@ const SESSION_PROCESS_COMMS: &[&str] = &[
 /// session bus address is set. Cheap once it is; until then each call looks
 /// again (the desktop session may start after the daemon).
 pub fn ensure_session_bus_discovered() -> bool {
-    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() {
+    if cua_driver_core::env_key::EnvKey::DbusSessionBusAddress.is_set() {
         return true;
     }
     let _adopting = ADOPT.lock().unwrap_or_else(|e| e.into_inner());
-    if std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() {
+    if cua_driver_core::env_key::EnvKey::DbusSessionBusAddress.is_set() {
         return true;
     }
     if let Some(address) = discover_session_bus_address() {
         // Set once, before this process's first session-bus connect.
-        std::env::set_var("DBUS_SESSION_BUS_ADDRESS", &address);
+        cua_driver_core::env_key::EnvKey::DbusSessionBusAddress.set_process(&address);
         tracing::info!(
             target: "cua-driver",
             "DBUS_SESSION_BUS_ADDRESS was unset; adopted the desktop session bus at {address} \

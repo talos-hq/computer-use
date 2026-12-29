@@ -33,13 +33,14 @@ fn disabled_connect_preserves_an_agent_that_uses_the_driver_inside_cua_spaces() 
     std::fs::write(home.join(".claude.json"), &config).unwrap();
 
     let run = |args: &[&str]| {
+        use cua_driver_core::env_key::{CommandEnvExt as _, EnvKey};
         Command::new(env!("CARGO_BIN_EXE_computer-use"))
             .args(args)
-            .env("HOME", &home)
-            .env("PATH", &bin)
-            .env("CUA_DRIVER_RS_HOME", &home)
-            .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "0")
-            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_key(EnvKey::Home, &home)
+            .env_key(EnvKey::Path, &bin)
+            .env_key(EnvKey::CuaDriverRsHome, &home)
+            .env_key(EnvKey::CuaDriverRsTelemetryEnabled, "0")
+            .env_key_remove(EnvKey::ClaudeConfigDir)
             .output()
             .unwrap()
     };

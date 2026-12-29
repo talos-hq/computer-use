@@ -1938,10 +1938,6 @@ pub(crate) fn is_wrapped_cli_child() -> bool {
     parse_env_bool(ENV_CLI_WRAPPED_CHILD).unwrap_or(false)
 }
 
-pub(crate) fn cli_wrapped_child_env() -> &'static str {
-    ENV_CLI_WRAPPED_CHILD
-}
-
 /// Run the hidden delivery worker before CLI parsing. The foreground parent
 /// never waits on this process, so telemetry delivery cannot add network
 /// latency to one-shot commands.

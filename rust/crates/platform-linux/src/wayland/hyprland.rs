@@ -234,8 +234,12 @@ pub fn is_session() -> bool {
 }
 
 fn ipc_path() -> Result<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR").context("missing XDG_RUNTIME_DIR")?;
-    let signature = std::env::var("HYPRLAND_INSTANCE_SIGNATURE")
+    use cua_driver_core::env_key::EnvKey;
+    let runtime = EnvKey::XdgRuntimeDir
+        .read_os()
+        .context("missing XDG_RUNTIME_DIR")?;
+    let signature = EnvKey::HyprlandInstanceSignature
+        .read()
         .context("missing HYPRLAND_INSTANCE_SIGNATURE")?;
     if signature.is_empty()
         || !signature

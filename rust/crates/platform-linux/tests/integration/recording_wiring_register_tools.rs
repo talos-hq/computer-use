@@ -8,8 +8,9 @@ async fn registration_installs_recording_support() {
     ) {
         return;
     }
-    std::env::remove_var("DISPLAY");
-    std::env::remove_var("WAYLAND_DISPLAY");
-    std::env::remove_var("CUA_WAYLAND_NEST");
+    use cua_driver_core::env_key::EnvKey;
+    EnvKey::Display.remove_process();
+    EnvKey::WaylandDisplay.remove_process();
+    EnvKey::CuaWaylandNest.remove_process();
     recording_wiring::assert_recording_wired(platform_linux::register_tools()).await;
 }

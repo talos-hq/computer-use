@@ -42,7 +42,10 @@ pub fn key_gap_from_raw(raw: Option<&str>, default_gap: Duration) -> Duration {
 /// Resolve the key gap from the daemon environment, falling back to the
 /// adapter's default when unset or unparsable.
 pub fn key_gap_from_env(default_gap: Duration) -> Duration {
-    key_gap_from_raw(std::env::var(KEY_GAP_ENV).ok().as_deref(), default_gap)
+    key_gap_from_raw(
+        crate::env_key::EnvKey::CuaDriverKeyGapMs.read().as_deref(),
+        default_gap,
+    )
 }
 
 #[cfg(test)]

@@ -469,7 +469,10 @@ mod tests {
     use super::*;
 
     fn live() -> bool {
-        std::env::var("CUA_POINTER_SHAPE_LIVE").as_deref() == Ok("1")
+        cua_driver_core::env_key::EnvKey::CuaPointerShapeLive
+            .read()
+            .as_deref()
+            == Some("1")
     }
 
     fn point(var: &str) -> (f64, f64) {
@@ -546,7 +549,7 @@ mod tests {
         );
         eprintln!("probe over the button: {out:?}");
         assert_eq!(backend.pointer_position(), Some(home), "restored exactly");
-        if let Ok(xterm) = std::env::var("CUA_PS_XTERM") {
+        if let Some(xterm) = cua_driver_core::env_key::EnvKey::CuaPsXterm.read() {
             let (xx, xy) = xterm
                 .split_once(',')
                 .map(|(a, b)| (a.parse().unwrap(), b.parse().unwrap()))

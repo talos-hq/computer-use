@@ -182,7 +182,7 @@ pub(crate) fn connect() -> Result<(RustConnection, Window), TargetedInputError> 
     let (conn, screen) = RustConnection::connect(None).map_err(|error| {
         TargetedInputError::TargetUnavailable(format!(
             "cannot connect to the X server (DISPLAY={:?}): {error}",
-            std::env::var("DISPLAY").ok()
+            cua_driver_core::env_key::EnvKey::Display.read()
         ))
     })?;
     crate::input::action::fence(conn.stream()).map_err(failed)?;

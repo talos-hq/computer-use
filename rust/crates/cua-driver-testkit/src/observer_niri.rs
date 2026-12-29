@@ -124,17 +124,19 @@ fn socket_peer(path: &Path) -> std::io::Result<i32> {
 }
 
 fn niri_socket() -> Option<PathBuf> {
-    std::env::var_os("NIRI_SOCKET")
+    cua_driver_core::env_key::EnvKey::NiriSocket
+        .read_os()
         .filter(|socket| !socket.is_empty())
         .map(PathBuf::from)
 }
 
 fn wayland_socket() -> Option<PathBuf> {
-    let display = PathBuf::from(std::env::var_os("WAYLAND_DISPLAY")?);
+    use cua_driver_core::env_key::EnvKey;
+    let display = PathBuf::from(EnvKey::WaylandDisplay.read_os()?);
     if display.is_absolute() {
         return Some(display);
     }
-    Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join(display))
+    Some(PathBuf::from(EnvKey::XdgRuntimeDir.read_os()?).join(display))
 }
 
 /// The niri pid this process recognised first. A later niri, for example a

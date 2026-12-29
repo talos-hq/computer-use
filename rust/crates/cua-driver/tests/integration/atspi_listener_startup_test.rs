@@ -5,6 +5,7 @@
 //! readiness when the bus accepts a connection but stalls, and liveness of the
 //! process-lifetime accessibility connection while applications come and go.
 
+use cua_driver_core::env_key::CommandEnvExt as _;
 use std::collections::HashMap;
 use std::io::BufRead;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -39,15 +40,24 @@ fn serve_command(
             "--no-overlay",
             "--no-permissions-gate",
         ])
-        .envs(state.env())
-        .env("DBUS_SESSION_BUS_ADDRESS", session_bus_address)
+        .env_pairs(state.env())
+        .env_key(
+            cua_driver_core::env_key::EnvKey::DbusSessionBusAddress,
+            session_bus_address,
+        )
         // A desktop shell's address names a bus these tests do not own.
-        .env_remove("AT_SPI_BUS_ADDRESS")
+        .env_key_remove(cua_driver_core::env_key::EnvKey::AtSpiBusAddress)
         // A developer shell may export NO_AT_BRIDGE=1, which makes the driver
         // skip AT-SPI startup entirely; these tests exist to exercise it.
-        .env_remove("NO_AT_BRIDGE")
-        .env("CUA_DRIVER_RS_DISABLE_A11Y_ADVERTISE", "1")
-        .env("CUA_DRIVER_RS_TELEMETRY_ENABLED", "false")
+        .env_key_remove(cua_driver_core::env_key::EnvKey::NoAtBridge)
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverRsDisableA11yAdvertise,
+            "1",
+        )
+        .env_key(
+            cua_driver_core::env_key::EnvKey::CuaDriverRsTelemetryEnabled,
+            "false",
+        )
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
@@ -443,7 +453,10 @@ async fn listener_joins_the_accessibility_bus_the_session_environment_names() {
 
     let daemon_socket = directory.path().join("driver.sock");
     let mut command = serve_command(&daemon_socket, &session_bus_address, &state);
-    command.env("AT_SPI_BUS_ADDRESS", &application_bus_address);
+    command.env_key(
+        cua_driver_core::env_key::EnvKey::AtSpiBusAddress,
+        &application_bus_address,
+    );
     reaper.push(spawn_in_job(&mut command).expect("spawn cua-driver serve"));
 
     let deadline = Instant::now() + Duration::from_secs(15);

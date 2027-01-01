@@ -1,5 +1,5 @@
 [toolchain]
-channel = "1.97.1"
+channel = "nightly-2026-11-13"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
 targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-pc-windows-msvc", "x86_64-pc-windows-msvc"]
